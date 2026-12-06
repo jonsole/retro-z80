@@ -3,11 +3,13 @@
 // 0x50-0x57 and 0x5C of page 0x00, SERDATA also the low-byte-only port 0x53
 // (the bus interface gives it the same bus address). This file is the
 // register side; the FIFOs, the control commands and escapes (section 4)
-// and the FT232H interface are retro-hw's cores serial_link.v and
-// ft232h_if.v.
+// and the pins are retro-hw's cores serial_link.v and link_port.v (an
+// FT232H, or with PI 1 a Raspberry Pi in the same socket, #121).
 `include "regmap.vh"
 
-module serial (
+module serial #(
+    parameter PI = 0                   // 1: a Pi can stand in for the FT232H (link_port.v)
+) (
     input  wire        clk,            // 100 MHz
     input  wire        rst,            // device reset: registers and FIFOs
     input  wire        por,            // power-on reset: the FT232H interface and the
@@ -44,7 +46,8 @@ module serial (
     output wire        ft_d_oe,
     output wire        ft_rd_n,
     output wire        ft_wr_n,
-    output wire        ft_siwu_n
+    output wire        ft_siwu_n,
+    input  wire        pi_n            // PI#: low with a Pi in the socket (PI 1 only)
 );
     // ---------------------------------------------------------------- registers
     wire sel = (rb_addr >= `RM_SERCON && rb_addr <= `RM_SERIRQEN) || rb_addr == `RM_SERDROP;
@@ -61,9 +64,11 @@ module serial (
 
     // ---------------------------------------------------------------- the link (retro-hw)
     // The FIFOs and the command decoder are retro-hw's serial_link.v, the
-    // FT232H interface its ft232h_if.v. The decoder and the FT232H interface
-    // are reset only by power-on (por), so the link survives other resets;
-    // the FIFOs are emptied by a device reset and by RXFLUSH and TXFLUSH.
+    // pins its link_port.v. The decoder and the pins are reset only by
+    // power-on (por), so the link survives other resets; the FIFOs are
+    // emptied by a device reset, by RXFLUSH and TXFLUSH, and when link_port
+    // changes between the FT232H and the Pi (lp_chg), which also resets
+    // the decoder, as a power-on would.
     wire        rx_cpu = rb_rd && rb_addr == `RM_SERDATA;
     wire        rx_pop = rx_cpu || p_rxpop;
     wire        rx_new;
@@ -76,10 +81,11 @@ module serial (
     wire        tx_full, tx_drop;
 
     wire        fe_rx_valid, fe_rx_room, fe_tx_valid, fe_tx_pop, fe_tx_empty;
+    wire        lp_chg;
     wire [7:0]  fe_rx_byte, fe_tx_byte;
 
     serial_link #(.AW(11), .RX_MARGIN(18), .KEY_CMD(1)) link (
-        .clk(clk), .rst(por), .rx_clear(rst || rx_flush), .tx_clear(rst || tx_flush),
+        .clk(clk), .rst(por || lp_chg), .rx_clear(rst || rx_flush || lp_chg), .tx_clear(rst || tx_flush || lp_chg),
         .ctl_en(sercon[1]), .ctl_lock(sercon[2]), .tx_en(en), .drop_oldest(sercon[3]),
         .fe_rx_valid(fe_rx_valid), .fe_rx_byte(fe_rx_byte), .fe_rx_room(fe_rx_room),
         .fe_tx_valid(fe_tx_valid), .fe_tx_byte(fe_tx_byte), .fe_tx_pop(fe_tx_pop),
@@ -92,12 +98,14 @@ module serial (
         .cmd_key(cmd_key), .key_byte(key_byte)
     );
 
-    ft232h_if ft (
+    link_port #(.PI(PI)) lp (
         .clk(clk), .rst(por), .en(en),
         .rx_valid(fe_rx_valid), .rx_byte(fe_rx_byte), .rx_room(fe_rx_room),
         .tx_valid(fe_tx_valid), .tx_byte(fe_tx_byte), .tx_pop(fe_tx_pop), .tx_empty(fe_tx_empty),
+        .pi(), .ready(), .chg(lp_chg),
         .ft_rxf_n(ft_rxf_n), .ft_txe_n(ft_txe_n), .ft_d_i(ft_d_i), .ft_d_o(ft_d_o),
-        .ft_d_oe(ft_d_oe), .ft_rd_n(ft_rd_n), .ft_wr_n(ft_wr_n), .ft_siwu_n(ft_siwu_n)
+        .ft_d_oe(ft_d_oe), .ft_rd_n(ft_rd_n), .ft_wr_n(ft_wr_n), .ft_siwu_n(ft_siwu_n),
+        .pi_n(pi_n)
     );
 
     assign p_rxv = rx_valid && !rx_cpu;

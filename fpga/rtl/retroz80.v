@@ -39,7 +39,8 @@ module retroz80 #(
     parameter GEOM = 1,                // build the geometry unit (spec 15)
     parameter COPPER = 1,              // build the copper (spec 6; 0 frees its LUTs on the KS2)
     parameter AUD_INTERP = 1,          // sound's interpolation (spec 13; 0 on the KS2, for HDMI sound)
-    parameter AUD_RDBACK = 1           // the channel registers read back (spec 13; 0 on the KS2)
+    parameter AUD_RDBACK = 1,          // the channel registers read back (spec 13; 0 on the KS2)
+    parameter LINK_PI = 0              // 1: a Raspberry Pi can stand in for the FT232H (spec 10; the KS3)
 ) (
     input  wire        clk,            // 100 MHz system clock
     input  wire        por,            // power-on reset; last seen high on a slot boundary
@@ -57,6 +58,7 @@ module retroz80 #(
 
     // FT232H
     input  wire        ft_rxf_n, ft_txe_n,
+    input  wire        ft_pi_n,        // PI#: low with a Pi in the socket (LINK_PI 1 only)
     input  wire [7:0]  ft_d_i,
     output wire [7:0]  ft_d_o,
     output wire        ft_d_oe, ft_rd_n, ft_wr_n, ft_siwu_n,
@@ -368,7 +370,7 @@ module retroz80 #(
     wire        cmd_key;           // KEY: a PS/2 byte from the PC, to the keyboard (spec 12)
     wire [7:0]  key_byte;
     wire        irq_ser;           // SERIAL: source 15
-    serial ser (
+    serial #(.PI(LINK_PI)) ser (
         .clk(clk), .rst(sys_rst), .por(por), .us_tick(us_tick),
         .rb_rd(rb_rd), .rb_wr(rb_wr), .rb_addr(rb_addr), .rb_wdata(rb_wdata),
         .rb_rdata(rd_ser), .rb_hit(hit_ser),
@@ -376,7 +378,8 @@ module retroz80 #(
         .cmd_key(cmd_key), .key_byte(key_byte),
         .p_rxv(), .p_rxd(), .p_rxpop(1'b0), .p_txr(), .p_txpush(1'b0), .p_txd(8'd0),
         .ft_rxf_n(ft_rxf_n), .ft_txe_n(ft_txe_n), .ft_d_i(ft_d_i), .ft_d_o(ft_d_o),
-        .ft_d_oe(ft_d_oe), .ft_rd_n(ft_rd_n), .ft_wr_n(ft_wr_n), .ft_siwu_n(ft_siwu_n)
+        .ft_d_oe(ft_d_oe), .ft_rd_n(ft_rd_n), .ft_wr_n(ft_wr_n), .ft_siwu_n(ft_siwu_n),
+        .pi_n(ft_pi_n)
     );
 
     // ---------------------------------------------------------------- interrupts (spec 8)

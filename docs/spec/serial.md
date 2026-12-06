@@ -66,6 +66,20 @@ The interface logic is retro-hw's `ft232h_if.v` (retro68k's, unchanged in its ti
 
 **Low delay:** when the transmit FIFO becomes empty after sending, the FPGA pulses SIWU#, so a short console message reaches the PC at once instead of after the FT232H's 16 ms latency timer.
 
+### 3.1 A Raspberry Pi in the same socket (the KS3)
+
+The KS3 can have the Next's Raspberry Pi Zero W in the accelerator socket instead of the FT232H, on the same pins (`accel_io[n]` is the Pi's GPIO n). The PC then reaches the link over Wi-Fi. The pins are retro-hw's `link_port` (#121), which holds both front ends and picks one:
+
+| Item | Value |
+|------|-------|
+| Which | The Pi holds PI# (`accel_io[13]`, pulled up in the FPGA) low; the FT232H never drives it. PI# steady for 2.6 ms picks the front end. A change empties the FIFOs and resets the decoder, as a power-on would |
+| The wire | 8 bits in parallel on `accel_io[7:0]`, with a four-phase handshake led by the Pi (DIR, REQ in; ACK, HAVE, ROOM out on the FT232H's RXF#, TXE#, RD#, WR#, SIWU# pins). Each byte waits for both sides |
+| On the Pi | retro-spectrum's `zxrelay`, which passes the link's bytes to TCP port 4710 (`zxpi.local`) unchanged |
+| On the PC | `--port tcp:zxpi.local:4710` for the bridge and `rlink.py`. Everything above the bytes (sections 4–7) is unchanged |
+| Builds | `LINK_PI` 1 on the KS3; 0 on the KS2, which has no Pi: then `link_port` is the FT232H's interface alone, clock for clock |
+
+retro-hw's `docs/spec/link_port.md` has the handshake and its timing. This replaces the UART at 3 Mbaud that design plan branch 22 proposed (PR #88, not merged).
+
 ## 4. Control commands from the PC
 
 While recognition is on (CTLEN or CTLLOCK set), the bytes from the PC are SLIP-style. Two byte values are kept for the link:
@@ -223,9 +237,11 @@ The link's engine is retro-hw's, in `fpga/retro-hw/rtl/`. `fpga/rtl/serial.v` is
 | `serial_link` | The two FIFOs and the command decoder, with flow control | AW 11 (2 KB each way), RX_MARGIN 18, KEY_CMD 1 (KEY, section 4) | [serial_link](../../fpga/retro-hw/docs/spec/serial_link.md) |
 | `slip_rx` | The command and escape decoder (section 4), inside `serial_link` | KEY_CMD from `serial_link` | [slip_rx](../../fpga/retro-hw/docs/spec/slip_rx.md) |
 | `fifo8` | Each FIFO, inside `serial_link` | AW from `serial_link` | [fifo8](../../fpga/retro-hw/docs/spec/fifo8.md) |
-| `ft232h_if` | The FT232H interface (section 3) | None | [ft232h_if](../../fpga/retro-hw/docs/spec/ft232h_if.md) |
+| `link_port` | The pins: the FT232H's interface (section 3), and with PI 1 the Pi's (section 3.1), picked by PI# | PI from `LINK_PI` (1 on the KS3, 0 on the KS2), DET 18, LEAD 4 | [link_port](../../fpga/retro-hw/docs/spec/link_port.md) |
+| `ft232h_if` | The FT232H interface (section 3), inside `link_port` | None | [ft232h_if](../../fpga/retro-hw/docs/spec/ft232h_if.md) |
+| `pi_port` | The Pi's handshake (section 3.1), inside `link_port` with PI 1 | LEAD from `link_port` | [link_port](../../fpga/retro-hw/docs/spec/link_port.md) |
 
-The wrapper keeps this spec's registers (the table above): the saturating counts, SERDATA's empty `0x00`, the level codes, SERTIME's 16 µs steps, SERDROP, the flushes and the interrupt flags. It also keeps the resets: the decoder and the FT232H interface by power-on only, the FIFOs by a device reset and the flushes (spec 7).
+The wrapper keeps this spec's registers (the table above): the saturating counts, SERDATA's empty `0x00`, the level codes, SERTIME's 16 µs steps, SERDROP, the flushes and the interrupt flags. It also keeps the resets: the decoder and the link's pins by power-on only, the FIFOs by a device reset and the flushes (spec 7); a change between the FT232H and the Pi resets the decoder and empties the FIFOs.
 
 ## 8. FPGA resources
 

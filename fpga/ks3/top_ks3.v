@@ -24,10 +24,9 @@
 //   accel_io[7:0] D7-D0, [8] RXF#, [9] TXE#, [10] RD#, [11] WR#, [12] SIWU#
 // The KS3 can have the Next's Raspberry Pi Zero in that socket instead, on
 // the same pins (accel_io[n] is the Pi's GPIO n). A Pi holds accel_io[13]
-// low (retro-spectrum's pi-link spec, which the FT232H never drives); while
-// it does, the FT232H interface is held idle: it sees no data and no room,
-// never drives the data lines, and RD#, WR# and SIWU# are held low (the
-// Pi's ACK, HAVE and ROOM at rest). The link over the Pi is not built yet.
+// (PI#) low, which the FT232H never drives; retro-hw's link_port.v
+// (LINK_PI 1) then speaks the Pi's handshake on the same pins, and the PC
+// reaches the link over Wi-Fi (the Pi's relay, tcp:zxpi.local:4710).
 //
 // Not used yet (held where the Next's top level leaves them): flash and SD
 // cards deselected (the SD card unit is #25), MIC low, expansion bus RAMCS
@@ -104,12 +103,6 @@ module top_ks3 (
         else btn_t <= btn_t + 1'b1;
     end
 
-    // A Pi in the accelerator socket: PI# low, synchronised (it does not
-    // change while the board runs)
-    (* ASYNC_REG = "TRUE" *) reg [1:0] pi_s = 2'b00;
-    always @(posedge clk100) pi_s <= {pi_s[0], !accel_io[13]};
-    wire pi = pi_s[1];
-
     // ---------------------------------------------------------------- the computer
     wire [20:0] a;
     wire        ce_n, ub_n, lb_n, oe_r, oe_f, we_r, we_f, t_r, t_f;
@@ -125,13 +118,13 @@ module top_ks3 (
     wire        pcm_v, dvi;
 
     // Everything: retroz80's defaults are the full machine, but for the layers
-    retroz80 #(.ROM_INIT("boot.hex"), .CHIPMB(6'd4), .NLAYERS(3), .NSPRITES(8)) sys (
+    retroz80 #(.ROM_INIT("boot.hex"), .CHIPMB(6'd4), .NLAYERS(3), .NSPRITES(8), .LINK_PI(1)) sys (
         .clk(clk100), .por(por),
         .btn_reset_n(!btn_q[0]), .buttons(btn_q[2:1]),
         .sram_a(a), .sram_ce_n(ce_n), .sram_ub_n(ub_n), .sram_lb_n(lb_n),
         .sram_oe_n_r(oe_r), .sram_oe_n_f(oe_f), .sram_we_n_r(we_r), .sram_we_n_f(we_f),
         .sram_dq_o(dq_o), .sram_dq_t_r(t_r), .sram_dq_t_f(t_f), .sram_dq_i(dq_i),
-        .ft_rxf_n(accel_io[8] || pi), .ft_txe_n(accel_io[9] || pi), .ft_d_i(ft_d_i), .ft_d_o(ft_d_o),
+        .ft_rxf_n(accel_io[8]), .ft_txe_n(accel_io[9]), .ft_pi_n(accel_io[13]), .ft_d_i(ft_d_i), .ft_d_o(ft_d_o),
         .ft_d_oe(ft_d_oe), .ft_rd_n(ft_rd_n), .ft_wr_n(ft_wr_n), .ft_siwu_n(ft_siwu_n),
         .clk_pix(clk_pix), .clk_pix5(clk_pix5), .vid_rgb(rgb), .vid_hsync(hs), .vid_vsync(vs), .vid_de(de),
         .ps2_clk_i(ps2_clk_io), .ps2_data_i(ps2_data_io), .ps2_clk_low(ps2_clk_low), .ps2_data_low(ps2_data_low),
@@ -174,15 +167,15 @@ module top_ks3 (
         IOBUF io (.IO(ram_data_io[i]), .I(pdq[i]), .O(dq_i[i]), .T(t));
     end endgenerate
 
-    // ---------------------------------------------------------------- FT232H (or a Pi: held idle)
+    // ---------------------------------------------------------------- FT232H or Pi (link_port.v)
     generate for (i = 0; i < 8; i = i + 1) begin : ftd
-        IOBUF io (.IO(accel_io[i]), .I(ft_d_o[i]), .O(ft_d_i[i]), .T(!ft_d_oe || pi));
+        IOBUF io (.IO(accel_io[i]), .I(ft_d_o[i]), .O(ft_d_i[i]), .T(!ft_d_oe));
     end endgenerate
     assign accel_io[8]  = 1'bz;          // RXF#, TXE#: inputs (pulled up when no module)
     assign accel_io[9]  = 1'bz;
-    assign accel_io[10] = ft_rd_n   && !pi;
-    assign accel_io[11] = ft_wr_n   && !pi;
-    assign accel_io[12] = ft_siwu_n && !pi;
+    assign accel_io[10] = ft_rd_n;       // RD# (the Pi's ACK)
+    assign accel_io[11] = ft_wr_n;       // WR# (HAVE)
+    assign accel_io[12] = ft_siwu_n;     // SIWU# (ROOM)
     assign accel_io[13] = 1'bz;          // PI#: low when a Pi is fitted (pulled up)
 
     // ---------------------------------------------------------------- input: open-drain outputs
