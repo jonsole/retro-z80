@@ -24,7 +24,7 @@ Four sample channels, in the spirit of the Amiga's Paula. Each plays a sample fr
 | Enable | DMACON.AUDEN with DMACON.DMAEN (spec 4), and a bit a channel in AUDDMA |
 | Core | retro-hw's `audio_engine` (section 9), wrapped in `fpga/rtl/audio.v` |
 
-**Against the Amiga (Paula).** Paula plays each channel's 8-bit samples at the channel's own rate (AUDxPER) into its own DAC, hard-panned: channels 0 and 3 left, 1 and 2 right. Here every channel is resampled to one output rate (AUDxSTEP), with 8- or 16-bit samples, linear interpolation or nearest, and any pan. LC and LEN are taken at the start and at each block's end, with an interrupt each time, as on the Amiga. Starting and stopping need no waiting, and a one-shot block stops by itself. An Amiga period P (in 3,546,895 Hz ticks, PAL) gives a step of 3,546,895 × 65536 ÷ (P × 48,008) ≈ 4,841,856 ÷ P at the default rate, so a MOD player needs only a table from periods to steps.
+**Against the Amiga (Paula).** Paula plays each channel's 8-bit samples at the channel's own rate (AUDxPER) into its own DAC, hard-panned: channels 0 and 3 left, 1 and 2 right. Here every channel is resampled to one output rate (AUDxSTEP), with 8- or 16-bit samples, linear interpolation or nearest, and any pan. LC and LEN are taken at the start and at each block's end, with an interrupt each time, as on the Amiga. Starting and stopping need no waiting, and a one-shot block stops by itself. An Amiga period P (in 3,546,895 Hz ticks, PAL) gives a step of 3,546,895 × 65536 ÷ (P × 48,008) ≈ 4,841,886 ÷ P at the default rate, so a MOD player needs only a table from periods to steps.
 
 ## 2. Comparison with retro68k
 
@@ -202,8 +202,8 @@ Playing a looped 8-bit sample on channel 1 at 22,050 Hz, centre. The sample is a
         inc     b
         xor     a
         out     (c),a
-        ld      bc,AUD1_STEP_P        ; STEP = 22050 × 65536 ÷ 48008 = 0x7596
-        ld      a,0x96
+        ld      bc,AUD1_STEP_P        ; STEP = 22050 × 65536 ÷ 48008 = 0x7595
+        ld      a,0x95
         out     (c),a
         inc     b
         ld      a,0x75
