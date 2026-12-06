@@ -48,7 +48,7 @@ module tb_link (
         .sram_oe_n_r(oe_r), .sram_oe_n_f(oe_f), .sram_we_n_r(we_r), .sram_we_n_f(we_f),
         .sram_dq_o(dq_o), .sram_dq_t_r(t_r), .sram_dq_t_f(t_f), .sram_dq_i(dq_i),
         .ft_rxf_n(ft_rxf_n), .ft_txe_n(ft_txe_n), .ft_d_i(pc_byte), .ft_d_o(ft_d_o),
-        .ft_d_oe(ft_d_oe), .ft_rd_n(ft_rd_n), .ft_wr_n(ft_wr_n), .ft_siwu_n(ft_siwu_n),
+        .ft_d_oe(ft_d_oe), .ft_rd_n(ft_rd_n), .ft_wr_n(ft_wr_n), .ft_siwu_n(ft_siwu_n), .ft_pi_n(1'b1),
         .clk_pix(1'b0), .clk_pix5(1'b0), .vid_rgb(), .vid_hsync(), .vid_vsync(), .vid_de(),
         .ps2_clk_i(1'b1), .ps2_data_i(1'b1), .ps2_clk_low(), .ps2_data_low(),
         .keyb_row_low(), .keyb_col_i(7'h7F), .joy_pin_n(6'h3F), .joy_sel(), .joy_p7(),

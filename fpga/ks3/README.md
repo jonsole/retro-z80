@@ -32,7 +32,14 @@ Loading over JTAG (a Xilinx Platform Cable USB on the KS3's JTAG header) changes
 
 The rest is as the KS2's (`fpga/ks2/README.md`): the boot ROM and monitor, the FT232H on the accelerator port, the PS/2 keyboard, the membrane keyboard, the joysticks, and the sound on the jack and the speaker. Not built yet: the SD card unit (#25). The flash and the SD card are held deselected.
 
-**The Raspberry Pi.** The KS3 here has the Next's Raspberry Pi Zero W in the accelerator socket, on the FT232H's pins (`accel_io[n]` is the Pi's GPIO n). The Pi drives `accel_io[8]` and `[9]`, which the FT232H interface takes as RXF# and TXE#. With the first build that made the link read junk bytes from the Pi, and the monitor took no keys from the keyboard. The Pi holds `accel_io[13]` (E16) low, so while it is low `top_ks3.v` holds the FT232H interface idle: no data, no room, the data lines never driven, and RD#, WR# and SIWU# low. With the Pi there is no link yet. The user decided (6 December 2026) that retro-spectrum's Pi port goes into retro-hw's shared link core (retro-hw#25); a link over the Pi waits for that.
+**The Raspberry Pi.** The KS3 here has the Next's Raspberry Pi Zero W in the accelerator socket, on the FT232H's pins (`accel_io[n]` is the Pi's GPIO n). The link's pins are retro-hw's `link_port.v`, built with `LINK_PI = 1`: the Pi holds PI# (`accel_io[13]`, E16) low, and after 2.6 ms of that the link speaks the Pi's handshake on the same pins (retro-hw's `docs/spec/link_port.md`, from retro-spectrum's Pi link). With an FT232H instead, PI# floats high and the link is the FT232H's, as before. On the Pi, retro-spectrum's `zxrelay` passes the link's bytes to TCP port 4710, so the PC reaches the board over Wi-Fi:
+
+```
+python3 tools/rz80_bridge.py --port tcp:zxpi.local:4710
+python3 tools/rlink.py -p tcp:zxpi.local:4710 reset
+```
+
+Before `link_port`, the first build took the Pi's DIR and REQ lines for the FT232H's RXF# and TXE#, read junk from them, and the monitor took no keys from the keyboard.
 
 ## The board
 
@@ -72,4 +79,4 @@ Vivado 2026.1, 6 December 2026, XC7A35T-2CSG324, the first build:
 
 Timing met: worst setup +0.263 ns, worst hold +0.061 ns. No critical warnings, no multi-driven nets. The video unit is 4,891 LUTs, the geometry unit 1,447, tv80 1,364 and sound 981. The build takes about 15 minutes.
 
-On the board (6 December 2026): it boots to the monitor on HDMI: "Z80 at 20 MHz, 4 MB SRAM", "Self-test ok", so the RAM test covers all 4 MB. With the Pi guard (16,435 LUTs, +0.325 ns setup, +0.048 ns hold) the case keyboard works at the monitor. Not tried yet: VGA (no monitor on it), a PS/2 keyboard, and sound (no link to load a program).
+On the board (6 December 2026): it boots to the monitor on HDMI: "Z80 at 20 MHz, 4 MB SRAM", "Self-test ok", so the RAM test covers all 4 MB. With the Pi guard (16,435 LUTs, +0.325 ns setup, +0.048 ns hold) the case keyboard works at the monitor. With `link_port` (16,549 LUTs, +0.665 ns setup, +0.029 ns hold): over the Pi and Wi-Fi, the bridge attaches and reads memory and registers, RESET reaches the board ("Reset: USB."), and `examples/sound/tone.asm` uploaded through it plays on HDMI. A power cycle (the FPGA reloaded, the Pi rebooted) needs only a new bridge connection. Not tried yet: VGA (no monitor on it) and a PS/2 keyboard.
