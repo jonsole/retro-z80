@@ -36,7 +36,7 @@ module tb_serial;
                 .cmd_key(cmd_key), .key_byte(key_byte),
                 .p_rxv(p_rxv), .p_rxd(p_rxd), .p_rxpop(1'b0), .p_txr(p_txr), .p_txpush(1'b0), .p_txd(8'h00),
                 .ft_rxf_n(ft_rxf_n), .ft_txe_n(ft_txe_n), .ft_d_i(ft_d), .ft_d_o(ft_d_o), .ft_d_oe(ft_d_oe),
-                .ft_rd_n(ft_rd_n), .ft_wr_n(ft_wr_n), .ft_siwu_n(ft_siwu_n));
+                .ft_rd_n(ft_rd_n), .ft_wr_n(ft_wr_n), .ft_siwu_n(ft_siwu_n), .pi_n(1'b1));
     ft232h_model ft (.d(ft_d), .rxf_n(ft_rxf_n), .txe_n(ft_txe_n), .rd_n(ft_rd_n), .wr_n(ft_wr_n), .siwu_n(ft_siwu_n));
 
     integer errors = 0, nbrk = 0, nrst = 0, nupl = 0, nkey = 0;

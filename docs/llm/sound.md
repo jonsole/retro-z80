@@ -2,7 +2,7 @@
 
 > retro-z80 reference for AI models writing Z80 code. Register tables between `<!-- gen:NAME -->` markers are generated from `fpga/regmap.def` by `python3 tools/llm_docs.py sound`: never edit them by hand. Every ```asm block assembles on its own (`python3 tools/llm_docs.py --asm sound`); general rules are in [system.md](system.md).
 
-**Built on the KS2:** yes: 4 channels with interpolation and read-back, plus the port `0xFE` beeper, on the jack (left, right) and the internal speaker (mono). `examples/sound/tone.asm` has been heard on the board.
+**Built:** 4 channels plus the port `0xFE` beeper, on the jack (left, right), the internal speaker (mono) and HDMI (the mix taken at 48,008 Hz, whatever AUDRATE is; VIDCON.DVI, bit 6, sends plain DVI with no sound). **The KS2** builds no interpolation (every channel plays as NEAREST) and no read-back of the channel registers (they read 0, AUDxPOS too; AUDRATE, AUDSTAT, AUDINTEN, AUDDMA still read). **The KS3** builds both. `examples/sound/tone.asm` has been heard on both boards, on the jack and over HDMI.
 
 ## What it does
 

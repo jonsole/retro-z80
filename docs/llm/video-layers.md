@@ -2,7 +2,7 @@
 
 > retro-z80 reference for AI models writing Z80 code. Register tables between `<!-- gen:NAME -->` markers are generated from `fpga/regmap.def` by `python3 tools/llm_docs.py video-layers`: never edit them by hand. Every ```asm block assembles on its own (`python3 tools/llm_docs.py --asm video-layers`); general rules are in [system.md](system.md).
 
-**Built on the KS2:** the beam, BGCOLOR, palettes, PRIO, VIDSTAT/VIDINTEN, BEAMPOS/FRAMECOUNT/LINECMP and **layer L0 only** (bitmap or tile map). L1 and L2 are not built: their registers read `0xFF` and ignore writes, and PRIO naming them shows nothing. Not built anywhere yet: direct colour (VIDCON.DIRECT reads back, does nothing) and the attribute layer (`0x130`–`0x13F` read `0xFF`). The KS3 build is to have all three layers.
+**Built on the KS2:** the beam, BGCOLOR, palettes, PRIO, VIDSTAT/VIDINTEN, BEAMPOS/FRAMECOUNT/LINECMP and **layer L0 only** (bitmap or tile map). L1 and L2 are not built: their registers read `0xFF` and ignore writes, and PRIO naming them shows nothing. Not built anywhere yet: direct colour (VIDCON.DIRECT reads back, does nothing) and the attribute layer (`0x130`–`0x13F` read `0xFF`). The KS3 build has all three layers (issue #121). VIDCON.DVI (bit 6) makes HDMI send plain DVI with no sound; 0 after reset, HDMI with sound.
 
 ## What it does
 

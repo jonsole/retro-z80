@@ -736,11 +736,15 @@ Unlike the Amiga's, no channel is tied to a side: four channels can all play in 
 
 Three outputs are made from the mix: the jack's left and right, and the **speaker**, which plays the two added together and halved. Each is a **sigma-delta** stream: a 1-bit signal at 100 MHz whose average follows the sound, which the board's filter turns back into a smooth wave. How good the result sounds depends on the board's filter, and has not yet been measured (spec 13, open point AU7).
 
+The same mix also goes out over **HDMI**, so a monitor or TV with speakers plays it. HDMI takes the mix 48,008 times a second, whatever AUDRATE is, and the display plays it at that rate. To send plain DVI with no sound, for a display that does not take HDMI sound, set VIDCON.DVI (bit 6; Chapter 3). The picture is the same either way.
+
 ---
 
 ## Advanced Topics
 
 ### Interpolation and nearest
+
+**The KS2 builds no interpolation** (it leaves it out to make room for sound over HDMI): there every channel plays as if NEAREST were set. The KS3 builds it.
 
 At each output sample a channel's position is a whole sample number and a fraction. With interpolation (CTRL.NEAREST 0) its value is on the straight line between the sample at the position, s0, and the one after it, s1:
 
@@ -779,6 +783,8 @@ Change it while no channel plays: between the two writes the rate is half old an
 | AUDxPOS1 (`+0x15`) | 7–0 | Position bits 15–8, from the capture |
 | AUDxPOS2 (`+0x16`) | 7–6 | Read 0 |
 | | 5–0 | Position bits 21–16, from the capture |
+
+**On the KS2 the channel registers do not read back**, AUDxPOS included: they read 0 (the KS2 leaves the read-back out for room). AUDRATE, AUDSTAT, AUDINTEN and AUDDMA still read. The KS3 builds it all.
 
 AUDxPOS is the sample the channel is at, counted from the start of its block (0 is LC). It moves while the channel plays, so **reading its low byte captures all three bytes**, and the other two are read from the capture: read it low byte first, as any capturing counter (Chapter 2). The capture is shared with the other capturing counters, so read with interrupts off if a handler reads them too.
 
@@ -851,7 +857,7 @@ A block of 256 samples at a step of 1 lasts 5.3 ms at the output rate after rese
 - **No reset values.** The channel registers keep whatever was last written (spec 13, open point AU1). Write them all before starting a channel.
 - **One output rate.** Every channel is resampled to it; a channel has no rate of its own.
 - **Signed PCM only.** No unsigned samples, no compressed formats.
-- **No sound over HDMI.** Sound comes out of the jack and the speaker only (spec 13, open point AU8).
+- **Less on the KS2.** The KS2 has no interpolation and no read-back of the channel registers (see "Advanced Topics").
 - **No reading of the output.** A program cannot read back the mixed sound.
 
 ---
