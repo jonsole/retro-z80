@@ -69,7 +69,7 @@ class BrokenDefinition(unittest.TestCase):
         ("register renamed", "reg  0x0D NMICON ", "reg  0x0D NMICTRL", "NMICON"),
         ("wrong width", "reg  0x20 TIME     4 R,CAP", "reg  0x20 TIME     2 R,CAP", "TIME"),
         ("wrong access", "reg  0x0E NMISTAT  1 W1C", "reg  0x0E NMISTAT  1 RW ", "NMISTAT"),
-        ("capture flag lost", "reg  0x5D SDCOUNT  2 RW,CAP", "reg  0x5D SDCOUNT  2 RW    ", "SDCOUNT"),
+        ("capture flag lost", "reg  0x20 TIME     4 R,CAP", "reg  0x20 TIME     4 R    ", "TIME"),
         ("overlap", "reg  0x49 WDTIME   2 RW,LOCK", "reg  0x49 WDTIME   3 RW,LOCK", "overlaps"),
         ("field outside the width", "reg  0x77 CPUSPEED 1 RW      7/6.1  DIV=2:0 SPECTRUM=3",
          "reg  0x77 CPUSPEED 1 RW      7/6.1  DIV=2:0 SPECTRUM=8", "outside"),
