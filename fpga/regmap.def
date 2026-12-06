@@ -76,7 +76,6 @@ reg  0x5C SERDROP  1 R,F     10/7
 reg  0x58 SDCON    2 RW      11/6   EN=0 CS0=1 CS1=2 AUTO=7 CLKDIV=15:8
 reg  0x5A SDSTAT   1 R       11/6   BUSY=0
 reg  0x5B SDDATA   1 RW,F    11/3
-reg  0x5D SDCOUNT  2 RW,CAP  11/5.2 COUNT=15:0
 
 # PS/2 keyboard, joysticks, KEYCON (spec 12)
 reg  0x60 KBCON    1 RW      12/6   EN=0

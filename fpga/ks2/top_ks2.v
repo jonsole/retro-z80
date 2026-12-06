@@ -35,8 +35,10 @@
 // The board's RC filters turn them into sound, as the Next's own (first
 // order, 28 MHz) DAC streams.
 //
+// SD card (#25, spec 11): one slot, on sd_cs0, through sdcard.v.
+//
 // Not used yet (held where the Next's top level leaves them, as in the test
-// pattern build): flash and SD cards deselected, MIC low,
+// pattern build): the flash deselected, MIC low,
 // expansion bus RAMCS pulled down. Other pins are weakly pulled up
 // (ks2.xdc).
 module top_ks2 #(
@@ -73,6 +75,8 @@ module top_ks2 #(
     // Held at safe levels
     output wire        flash_cs_n_o,
     output wire        sd_cs0_n_o, sd_cs1_n_o,
+    output wire        sd_sclk_o, sd_mosi_o,
+    input  wire        sd_miso_i,
     output wire        mic_port_o,
     inout  wire        bus_ramcs_io,
 
@@ -127,6 +131,7 @@ module top_ks2 #(
     wire        aud_l, aud_r, aud_m;
     wire [15:0] pcm_l, pcm_r;
     wire        pcm_v, dvi;
+    wire        sd_sclk, sd_mosi;
 
     // 2 sprites, no blitter mask image and a rasteriser with lines only
     // (DMX_TRI 0), so the blitter, the rasteriser and sound fit (design plan,
@@ -148,6 +153,7 @@ module top_ks2 #(
         .joy_pin_n({joyp9_i, joyp6_i, joyp4_i, joyp3_i, joyp2_i, joyp1_i}), .joy_sel(joysel_o), .joy_p7(joyp7_o),
         .audio_l(aud_l), .audio_r(aud_r), .audio_m(aud_m),
         .pcm_l(pcm_l), .pcm_r(pcm_r), .pcm_v(pcm_v), .vid_dvi(dvi),
+        .sd_sclk(sd_sclk), .sd_mosi(sd_mosi), .sd_miso(sd_miso_i), .sd_cs0_n(sd_cs0_n_o), .sd_cs1_n(sd_cs1_n_o),
         .dma_req(1'b0), .dma_we(1'b0), .dma_addr(21'd0), .dma_wdata(16'd0), .dma_be(2'b00),
         .dma_ack(), .dma_rvalid(), .dma_rdata(),
         .dbg_sc()
@@ -242,10 +248,16 @@ module top_ks2 #(
     assign audioext_r_o = pad_aud_r;
     assign audioint_o   = pad_aud_m;
 
+    // ---------------------------------------------------------------- SD card (spec 11)
+    // SCLK and MOSI straight from spi_byte's own registers, with no extra
+    // register on the way: spi_byte takes MISO at the clock it raises SCLK,
+    // so a clock's delay to the SCLK pin would take 10 ns from the card's
+    // 20 ns at 25 MHz (#25). MISO's register is in the input pad (xdc).
+    assign sd_sclk_o = sd_sclk;
+    assign sd_mosi_o = sd_mosi;
+
     // ---------------------------------------------------------------- not used yet: safe levels
     assign flash_cs_n_o = 1'b1;            // configuration flash deselected
-    assign sd_cs0_n_o   = 1'b1;
-    assign sd_cs1_n_o   = 1'b1;
     assign mic_port_o   = 1'b0;
     assign bus_ramcs_io = 1'bz;            // expansion bus: pulled down, as on the Next
 endmodule

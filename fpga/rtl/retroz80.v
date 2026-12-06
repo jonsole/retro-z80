@@ -40,7 +40,8 @@ module retroz80 #(
     parameter COPPER = 1,              // build the copper (spec 6; 0 frees its LUTs on the KS2)
     parameter AUD_INTERP = 1,          // sound's interpolation (spec 13; 0 on the KS2, for HDMI sound)
     parameter AUD_RDBACK = 1,          // the channel registers read back (spec 13; 0 on the KS2)
-    parameter LINK_PI = 0              // 1: a Raspberry Pi can stand in for the FT232H (spec 10; the KS3)
+    parameter LINK_PI = 0,             // 1: a Raspberry Pi can stand in for the FT232H (spec 10; the KS3)
+    parameter SD = 1                   // build the SD card unit (spec 11)
 ) (
     input  wire        clk,            // 100 MHz system clock
     input  wire        por,            // power-on reset; last seen high on a slot boundary
@@ -84,6 +85,11 @@ module retroz80 #(
     output wire [15:0] pcm_l, pcm_r,       // the mix as samples, for HDMI (#117)
     output wire        pcm_v,
     output wire        vid_dvi,           // VIDCON.DVI: HDMI as plain DVI
+
+    // SD card (spec 11): SPI mode 0, before the pads; selects active low
+    output wire        sd_sclk, sd_mosi,
+    input  wire        sd_miso,
+    output wire        sd_cs0_n, sd_cs1_n,
 
     // DMA port (tests; later the DMA users)
     input  wire        dma_req, dma_we,
@@ -213,8 +219,8 @@ module retroz80 #(
     assign rb_addr  = cw_req ? {3'b100, cw_off} : c_rb_addr;
     assign rb_hi    = cw_req ? 8'h00 : c_rb_hi;
     assign rb_wdata = cw_req ? cw_data : c_rb_wdata;
-    wire [7:0]  rd_cop, rd_dmx, rd_geo, rd_aud;
-    wire        hit_cop, cap_cop, hit_dmx, cap_dmx, hit_geo, hit_aud, cap_aud, late_aud;
+    wire [7:0]  rd_cop, rd_dmx, rd_geo, rd_aud, rd_sd;
+    wire        hit_cop, cap_cop, hit_dmx, cap_dmx, hit_geo, hit_aud, cap_aud, late_aud, hit_sd;
     wire [31:0] cd_cop, cd_dmx, cd_aud;
     wire        late;
     wire        int_vreq, int_ack;
@@ -231,8 +237,8 @@ module retroz80 #(
         .romwe(romwe), .rom_en(rom_en), .rom_we(rom_we), .rom_addr(rom_addr),
         .rom_wdata(rom_wdata), .rom_rdata(rom_rdata),
         .rb_addr(c_rb_addr), .rb_hi(c_rb_hi), .rb_rd(c_rb_rd), .rb_wr(c_rb_wr), .rb_wdata(c_rb_wdata),
-        .rb_rdata(rd_sys | rd_ser | rd_mmu | rd_vid | rd_int | rd_tmr | rd_kb | rd_key | rd_joy | rd_ip | rd_dbg | rd_cop | rd_dmx | rd_geo | rd_aud),
-        .rb_hit(hit_sys | hit_ser | hit_mmu | hit_vid | hit_int | hit_tmr | hit_kb | hit_key | hit_joy | hit_ip | hit_dbg | hit_cop | hit_dmx | hit_geo | hit_aud),
+        .rb_rdata(rd_sys | rd_ser | rd_mmu | rd_vid | rd_int | rd_tmr | rd_kb | rd_key | rd_joy | rd_ip | rd_dbg | rd_cop | rd_dmx | rd_geo | rd_aud | rd_sd),
+        .rb_hit(hit_sys | hit_ser | hit_mmu | hit_vid | hit_int | hit_tmr | hit_kb | hit_key | hit_joy | hit_ip | hit_dbg | hit_cop | hit_dmx | hit_geo | hit_aud | hit_sd),
         .rb_cdata(cd_tmr | cd_vid | cd_cop | cd_dmx | cd_aud), .rb_cap(cap_tmr | cap_vid | cap_cop | cap_dmx | cap_aud),
         .rb_late(late_aud), .cw_busy(cw_req),
         .int_vreq(int_vreq), .int_vec(int_vec), .int_ack(int_ack),
@@ -546,4 +552,21 @@ module retroz80 #(
         .dac_l(audio_l), .dac_r(audio_r), .dac_m(audio_m),
         .pcm_l(pcm_l), .pcm_r(pcm_r), .pcm_v(pcm_v)
     );
+
+    // ---------------------------------------------------------------- SD card (spec 11)
+    // retro-hw's spi_byte behind registers 0x58-0x5B of page 0x00. Without
+    // it (SD = 0) the registers are not answered (read 0xFF) and both cards
+    // stay deselected.
+    generate if (SD) begin : g_sd
+        sdcard sdc (
+            .clk(clk), .rst(sys_rst),
+            .rb_rd(rb_rd), .rb_wr(rb_wr), .rb_addr(rb_addr), .rb_wdata(rb_wdata),
+            .rb_rdata(rd_sd), .rb_hit(hit_sd),
+            .sd_sclk(sd_sclk), .sd_mosi(sd_mosi), .sd_miso(sd_miso),
+            .sd_cs0_n(sd_cs0_n), .sd_cs1_n(sd_cs1_n)
+        );
+    end else begin : g_nosd
+        assign rd_sd = 8'd0;  assign hit_sd = 1'b0;
+        assign sd_sclk = 1'b0;  assign sd_mosi = 1'b1;  assign sd_cs0_n = 1'b1;  assign sd_cs1_n = 1'b1;
+    end endgenerate
 endmodule

@@ -1305,7 +1305,7 @@ secheck:
         ret
 ; Register page offsets whose reads have side effects (spec 16, section 8.1)
 setab:  dw      0x0020, 0x002D, 0x0035, 0x003D, 0x0045      ; TIME0, TMR0-3_COUNT0
-        dw      0x0053, 0x005B, 0x005C, 0x005D, 0x0062      ; SERDATA, SDDATA, SERDROP, SDCOUNT0, KBDATA
+        dw      0x0053, 0x005B, 0x005C, 0x0062              ; SERDATA, SDDATA, SERDROP, KBDATA
         dw      0x100B                                      ; PALDAT
         dw      0x1010, 0x1020, 0x1030, 0x1040, 0x1050, 0x1060, 0x1070, 0x1080   ; SPR0-7PT0
         dw      0x10A4, 0x10C4, 0x10E4, 0x10F0, 0x10F4      ; L0-L2 BPL0PT0, BEAMPOS0, FRAMECOUNT0

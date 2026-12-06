@@ -219,3 +219,17 @@ set_multicycle_path -hold  4 -from $cpu_regs -to $cpu_regs
 # (top_ks3.v); the board's RC filters do not care when within a clock
 set_property IOB TRUE [get_cells -hier -filter {NAME =~ pad_aud_*}]
 set_false_path -to [get_ports {audioext_l_o audioext_r_o audioint_o}]
+
+# ---- SD card (spec 11): SPI, from the Next's pin files (the same on issues 4
+# and 5). MISO pulled up, as issue 4 (issue 5 has no pull-up): with no card
+# it reads 1. The selects are in the shared constraints above.
+set_property -dict {PACKAGE_PIN M1 IOSTANDARD LVTTL DRIVE 4} [get_ports sd_sclk_o]
+set_property -dict {PACKAGE_PIN M2 IOSTANDARD LVTTL DRIVE 4} [get_ports sd_mosi_o]
+set_property -dict {PACKAGE_PIN L1 IOSTANDARD LVTTL PULLUP true} [get_ports sd_miso_i]
+# The card's SPI timing is set by the design: spi_byte takes MISO at the
+# clock it raises SCLK, half an SCLK period after the card changed it. Its
+# MISO register goes in the input pad, so that path is the same from build
+# to build; SCLK and MOSI come straight from spi_byte's registers (#25)
+set_property IOB TRUE [get_cells -hier -filter {NAME =~ sys/g_sd.sdc/spi/miso_q_reg}]
+set_false_path -from [get_ports sd_miso_i]
+set_false_path -to   [get_ports {sd_sclk_o sd_mosi_o sd_cs0_n_o sd_cs1_n_o}]
