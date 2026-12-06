@@ -32,6 +32,8 @@ Loading over JTAG (a Xilinx Platform Cable USB on the KS3's JTAG header) changes
 
 The rest is as the KS2's (`fpga/ks2/README.md`): the boot ROM and monitor, the FT232H on the accelerator port, the PS/2 keyboard, the membrane keyboard, the joysticks, and the sound on the jack and the speaker. Not built yet: the SD card unit (#25). The flash and the SD card are held deselected.
 
+**The Raspberry Pi.** The KS3 here has the Next's Raspberry Pi Zero W in the accelerator socket, on the FT232H's pins (`accel_io[n]` is the Pi's GPIO n). The Pi drives `accel_io[8]` and `[9]`, which the FT232H interface takes as RXF# and TXE#. With the first build that made the link read junk bytes from the Pi, and the monitor took no keys from the keyboard. The Pi holds `accel_io[13]` (E16) low, so while it is low `top_ks3.v` holds the FT232H interface idle: no data, no room, the data lines never driven, and RD#, WR# and SIWU# low. With the Pi there is no link yet. The user decided (6 December 2026) that retro-spectrum's Pi port goes into retro-hw's shared link core (retro-hw#25); a link over the Pi waits for that.
+
 ## The board
 
 Pins come from the Next's own `zxnext_pins_issue5.xdc` (https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA, `cores/zxnext/src`). The part, XC7A35T-2CSG324, is the one in the Next's issue 5 project. Issue 5 differs from issue 4 (the KS2) in three places only:
@@ -70,4 +72,4 @@ Vivado 2026.1, 6 December 2026, XC7A35T-2CSG324, the first build:
 
 Timing met: worst setup +0.263 ns, worst hold +0.061 ns. No critical warnings, no multi-driven nets. The video unit is 4,891 LUTs, the geometry unit 1,447, tv80 1,364 and sound 981. The build takes about 15 minutes.
 
-On the board (6 December 2026): it boots to the monitor on HDMI: "Z80 at 20 MHz, 4 MB SRAM", "Self-test ok", so the RAM test covers all 4 MB.
+On the board (6 December 2026): it boots to the monitor on HDMI: "Z80 at 20 MHz, 4 MB SRAM", "Self-test ok", so the RAM test covers all 4 MB. With the Pi guard (16,435 LUTs, +0.325 ns setup, +0.048 ns hold) the case keyboard works at the monitor. Not tried yet: VGA (no monitor on it), a PS/2 keyboard, and sound (no link to load a program).

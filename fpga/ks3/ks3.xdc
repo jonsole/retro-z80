@@ -161,6 +161,8 @@ set_property -dict {PACKAGE_PIN H16 IOSTANDARD LVCMOS33} [get_ports {accel_io[9]
 set_property -dict {PACKAGE_PIN N15 IOSTANDARD LVCMOS33} [get_ports {accel_io[10]}]
 set_property -dict {PACKAGE_PIN J17 IOSTANDARD LVCMOS33} [get_ports {accel_io[11]}]
 set_property -dict {PACKAGE_PIN F15 IOSTANDARD LVCMOS33} [get_ports {accel_io[12]}]
+# accel_io[13]: PI#, held low by a Raspberry Pi in the socket (top_ks3.v)
+set_property -dict {PACKAGE_PIN E16 IOSTANDARD LVCMOS33} [get_ports {accel_io[13]}]
 set_property DRIVE 4 [get_ports {accel_io[*]}]
 set_property PULLUP true [get_ports {accel_io[*]}]      ;# RXF# and TXE# read 'not ready' with no module
 
