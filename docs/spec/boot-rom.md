@@ -427,7 +427,6 @@ The shared spec gives the commands. Here are the Z80's parts.
 | SERDATA | `0x53` with any high byte | `P7F0053` | Takes a byte from the receive FIFO |
 | SDDATA | `0x5B` with any high byte | `P7F005B` | With SDCON.AUTO set, starts an SPI exchange (shown `--` whatever AUTO holds) |
 | SERDROP | `0x5C00` | `P7F005C` | Clears it |
-| SDCOUNT0 | `0x5D00` | `P7F005D` | Captures |
 | KBDATA | `0x62` with any high byte | `P7F0062` | Takes a byte from the PS/2 FIFO |
 | PALDAT (custom `0x00B`) | `0x0B10` | `P7F100B` | Steps PALDAT's byte order; the red read steps PALIDX |
 | SPRxPT0, x = 0–7 (custom `0x010` + x × `0x10`) | `0x1010` + x × `0x1000` | `P7F1010` + x × `0x10` | Captures |
