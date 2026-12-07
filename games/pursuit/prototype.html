@@ -88,8 +88,8 @@ kbd{font:12px "Press Start 2P",monospace;background:var(--panel);border:1px soli
 <script>
 {
 // ------------------------------------------------------------ constants
-const W=360,H=216,SCX=180,SCY=80,F=256,NEAR=40,CELL=512,N=64,VIEW=10,FAR=VIEW*CELL;
-const CAMH=170,CAMD=500,SW=1608;
+const W=360,H=216,SCX=180,SCY=80,F=256,NEAR=30,CELL=512,N=128,VIEW=11,FAR=VIEW*CELL;
+const CAMH=105,CAMD=300,SW=1608;
 const ROAD=0,BUILD=1,PARK=2,FIELD=3;
 const cv=document.getElementById('scr'),ctx=cv.getContext('2d');
 const img=ctx.createImageData(W,H),out=new Uint32Array(img.data.buffer),buf=new Uint8Array(W*H);
@@ -98,29 +98,30 @@ const u32=([r,g,b])=>(255<<24|b<<16|g<<8|r)>>>0;
 let seed=1;
 const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 
-// ------------------------------------------------------------ palette: material*16 + band*3 + face
-const MAT=['#000000','#1d3a2b','#3b3a4c','#e8d24a','#4a3a6e','#2f4f6f','#6a4a5a','#3f5a5a','#5a5068','#704a3a','#2b5a32','#ff2a3a','#e0a020','#16141f','#ffd27a','#c8ccd8'];
-const GLOW=new Set([3,11,14]),HAZE=rgb('#3b2350'),FACE=[1,0.72,1.18];
+// ------------------------------------------------------------ palette: 1 + material*15 + band*3 + face (0 shows the sky)
+// materials: 0 grass, 1 asphalt, 2 yellow line, 3-8 buildings, 9 leaves, 10 red light, 11 suspect car,
+// 12 dark glass, 13 warm light, 14 white, 15 pavement, 16 lit asphalt
+const MAT=['#1d3a2b','#34333f','#e8c84a','#4a3a6e','#2f4f6f','#6a4a5a','#3f5a5a','#5a5068','#704a3a','#2b5a32','#ff2a3a','#e0a020','#16141f','#ffd27a','#c8ccd8','#5e5a6c','#6a5a52'];
+const GLOW=new Set([2,10,13]),HAZE=rgb('#3b2350'),FACE=[1,0.72,1.18];
 const pal=new Uint32Array(256);
-for(let m=1;m<16;m++)for(let b=0;b<5;b++)for(let f=0;f<3;f++){
+for(let m=0;m<17;m++)for(let b=0;b<5;b++)for(let f=0;f<3;f++){
   const c=rgb(MAT[m]),t=(b/4.6)*(GLOW.has(m)?0.55:1),k=GLOW.has(m)?1:FACE[f];
-  pal[m*16+b*3+f]=u32(c.map((v,i)=>Math.min(255,Math.round(v*k*(1-t)+HAZE[i]*t))));
+  pal[1+m*15+b*3+f]=u32(c.map((v,i)=>Math.min(255,Math.round(v*k*(1-t)+HAZE[i]*t))));
 }
-const col=(m,b,f)=>m*16+Math.max(0,Math.min(4,b))*3+f;
+const col=(m,b,f)=>1+m*15+Math.max(0,Math.min(4,b))*3+f;
 const bandOf=z=>Math.min(4,Math.max(0,Math.floor(z/1100)));
 
-// ------------------------------------------------------------ the map
+// ------------------------------------------------------------ the map: a 64 x 64 block city in 128 x 128 cells of countryside
 const map=new Uint8Array(N*N),hgt=new Uint16Array(N*N),mat=new Uint8Array(N*N);
 function makeMap(){
   seed=20261207;
   for(let z=0;z<N;z++)for(let x=0;x<N;x++){
-    const i=z*N+x,city=x>=16&&x<=48&&z>=16&&z<=48;
-    const art=[4,16,32,48,60];
+    const i=z*N+x,city=x>=32&&x<=96&&z>=32&&z<=96,inner=a=>a>=16&&a<=112;
     let t;
-    if(city) t=(x%4==0||z%4==0)?ROAD:(rnd()<0.1?PARK:BUILD);
-    else t=(art.includes(x)&&z>=4&&z<=60)||(art.includes(z)&&x>=4&&x<=60)?ROAD:(rnd()<0.14?PARK:FIELD);
+    if(city) t=(x%4==0||z%4==0)?ROAD:(rnd()<0.06?PARK:BUILD);
+    else t=((x%16==0&&inner(x)&&inner(z))||(z%16==0&&inner(z)&&inner(x)))?ROAD:(rnd()<0.12?PARK:FIELD);
     map[i]=t;
-    if(t==BUILD){const d=Math.hypot(x-32,z-32)/23;hgt[i]=320+Math.round(rnd()*1500*Math.max(0.15,1-d));mat[i]=4+Math.floor(rnd()*6)}
+    if(t==BUILD){const f=Math.max(0.08,1-Math.hypot(x-64,z-64)/34);hgt[i]=500+Math.round(600*f+rnd()*3400*f*f);mat[i]=3+Math.floor(rnd()*6)}
   }
 }
 makeMap();
@@ -173,34 +174,43 @@ const sprites={};
 const spr=(s,b,r)=>sprites[s+','+b+','+r]||(sprites[s+','+b+','+r]=carSprite(s,b,r));
 
 // ------------------------------------------------------------ game state
-const DV=[[0,1],[1,0],[0,-1],[-1,0]];
+const DV=[[0,1],[1,0],[0,-1],[-1,0]],KMH=0.081,METRE=0.0225;
 const K={};let mode='title',paused=false,level=1,score=0,timeLeft=180,caught=0,msg='',msgT=0,shake=0,t=0;
 const me={x:0,z:0,h:0,v:0,steer:0,brake:false};let siren=false,yaw=0,cars=[];
 function roadCells(){const r=[];for(let z=0;z<N;z++)for(let x=0;x<N;x++)if(map[z*N+x]==ROAD)r.push([x,z]);return r}
-const ROADS=roadCells();
+const ROADS=roadCells(),CITYROADS=ROADS.filter(([x,z])=>x>=32&&x<=96&&z>=32&&z<=96);
 function spawnCar(kind,far){
-  let c;for(let k=0;k<400;k++){c=ROADS[Math.floor(Math.random()*ROADS.length)];
-    if(!far||Math.hypot((c[0]+.5)*CELL-me.x,(c[1]+.5)*CELL-me.z)>8000)break}
+  const pool=kind=='civ'&&Math.random()<0.85?CITYROADS:ROADS;let c;for(let k=0;k<400;k++){c=pool[Math.floor(Math.random()*pool.length)];
+    const d=Math.hypot((c[0]+.5)*CELL-me.x,(c[1]+.5)*CELL-me.z);if(far?d>9000:d>1500)break}
   const opts=[0,1,2,3].filter(d=>isRoad(c[0]+DV[d][0],c[1]+DV[d][1]));const d=opts.length?opts[Math.floor(Math.random()*opts.length)]:0;
-  return{kind,cx:c[0],cz:c[1],d,p:0,hits:0,stun:0,cool:0,gone:0,m:kind=='crim'?12:(Math.random()<0.5?15:5),
-    sp:kind=='crim'?1250+level*130:600+Math.random()*350,x:0,z:0}
+  return{kind,cx:c[0],cz:c[1],d,p:0,hits:0,stun:0,cool:0,gone:0,lane:Math.random()<0.5?64:192,
+    m:kind=='crim'?11:(Math.random()<0.6?14:4),sp:kind=='crim'?1250+level*130:550+Math.random()*400,x:0,z:0}
 }
 function newLevel(){
   timeLeft=180;caught=0;cars=cars.filter(c=>c.kind=='civ');
   for(let i=0;i<4;i++)cars.push(spawnCar('crim',true));
-  while(cars.filter(c=>c.kind=='civ').length<10)cars.push(spawnCar('civ',false));
+  while(cars.filter(c=>c.kind=='civ').length<40)cars.push(spawnCar('civ',false));
   say('Level '+level+': catch 4 suspects');
 }
-function newGame(){level=1;score=0;me.x=32.5*CELL;me.z=30*CELL;me.h=0;me.v=0;yaw=0;cars=[];newLevel();mode='play';paused=false}
+function newGame(){level=1;score=0;me.x=64.5*CELL+128;me.z=58*CELL;me.h=0;me.v=0;yaw=0;cars=[];newLevel();mode='play';paused=false}
 function say(s){msg=s;msgT=2.5}
+// traffic lives in a bubble round the player: a civilian car that drifts far away comes back
+// on a road out of sight, so 40 cars keep the streets busy (as the Z80 version must do it)
+function recycle(c){
+  if(Math.hypot(c.x-me.x,c.z-me.z)<5000)return;
+  for(let k=0;k<60;k++){const r=ROADS[Math.floor(Math.random()*ROADS.length)],x=(r[0]+.5)*CELL,z=(r[1]+.5)*CELL,d=Math.hypot(x-me.x,z-me.z);
+    const ahead=(x-me.x)*Math.sin(yaw)+(z-me.z)*Math.cos(yaw);
+    if(d>1800&&d<4600&&(ahead<d*0.5||d>3800)){const n=spawnCar('civ',false);Object.assign(c,n,{cx:r[0],cz:r[1]});
+      const o=[0,1,2,3].filter(e=>isRoad(r[0]+DV[e][0],r[1]+DV[e][1]));c.d=o.length?o[0]:0;carPos(c);return}}
+}
 
-// ------------------------------------------------------------ AI cars drive the road grid
+// ------------------------------------------------------------ AI cars drive the road grid, each in a lane
 function carPos(c){const ox=(c.cx+.5)*CELL,oz=(c.cz+.5)*CELL,v=DV[c.d],r=DV[(c.d+1)%4];
-  c.x=ox+v[0]*c.p+r[0]*110;c.z=oz+v[1]*c.p+r[1]*110}
+  c.x=ox+v[0]*c.p+r[0]*c.lane;c.z=oz+v[1]*c.p+r[1]*c.lane}
 function turn(c){
   const back=(c.d+2)%4;let o=[0,1,2,3].filter(d=>d!=back&&isRoad(c.cx+DV[d][0],c.cz+DV[d][1]));
   if(!o.length)o=[back];
-  const flee=c.kind=='crim'&&Math.hypot(c.x-me.x,c.z-me.z)<3500;
+  const flee=c.kind=='crim'&&Math.hypot(c.x-me.x,c.z-me.z)<4000;
   if(flee&&Math.random()<0.75){let best=-1;for(const d of o){const e=Math.hypot((c.cx+DV[d][0]+.5)*CELL-me.x,(c.cz+DV[d][1]+.5)*CELL-me.z);if(e>best){best=e;c.d=d}}}
   else c.d=o[Math.floor(Math.random()*o.length)];
 }
@@ -208,43 +218,43 @@ function moveCar(c,dt){
   if(c.gone){c.gone-=dt;return}
   let sp=c.sp*(c.stun>0?0.35:1);if(c.kind=='crim'&&Math.hypot(c.x-me.x,c.z-me.z)<2500)sp*=1.3;
   c.stun-=dt;c.cool-=dt;let m=sp*dt;
-  while(m>0){const left=(c.p<0?-c.p:CELL-c.p);
+  while(m>0){
     if(c.p<0){if(m<-c.p){c.p+=m;m=0}else{m+=c.p;c.p=0;turn(c)}}
-    else{const r=CELL/2-c.p;if(m<r){c.p+=m;m=0}else{m-=r;c.cx+=DV[c.d][0];c.cz+=DV[c.d][1];c.p=-CELL/2}}
-    void left}
+    else{const r=CELL/2-c.p;if(m<r){c.p+=m;m=0}else{m-=r;c.cx+=DV[c.d][0];c.cz+=DV[c.d][1];c.p=-CELL/2}}}
   carPos(c);
 }
 
 // ------------------------------------------------------------ the player
+const KERB=80;
 function solid(x,z){
   const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);if(cx<1||cz<1||cx>=N-1||cz>=N-1)return true;
   const t=map[cz*N+cx],lx=x-cx*CELL,lz=z-cz*CELL;
-  if(t==BUILD)return lx>40&&lx<CELL-40&&lz>40&&lz<CELL-40;
-  if(t==PARK)return Math.hypot(lx-256,lz-256)<70;
+  if(t==BUILD)return lx>KERB&&lx<CELL-KERB&&lz>KERB&&lz<CELL-KERB;
+  if(t==PARK)return Math.hypot(lx-256,lz-256)<25;
   return false;
 }
-function hitWall(x,z){for(const[a,b]of[[0,0],[80,0],[-80,0],[0,80],[0,-80]])if(solid(x+a,z+b))return true;return false}
+function hitWall(x,z){for(const[a,b]of[[0,0],[45,0],[-45,0],[0,45],[0,-45]])if(solid(x+a,z+b))return true;return false}
 function updateMe(dt){
   const L=K.left||K.o,R=K.right||K.p,U=K.up||K.q,D=K.down||K.a;
-  const onRoad=isRoad(Math.floor(me.x/CELL),Math.floor(me.z/CELL)),vmax=onRoad?2600:1300;
+  const cell=map[Math.floor(me.z/CELL)*N+Math.floor(me.x/CELL)],vmax=cell==ROAD?2600:cell==BUILD?1800:1300;
   me.brake=false;
   if(U)me.v+=(me.v<0?2400:1100)*dt;
   else if(D){if(me.v>30){me.v-=2400*dt;me.brake=true}else me.v-=700*dt}
   else me.v-=Math.sign(me.v)*Math.min(Math.abs(me.v),420*dt);
   if(me.v>vmax)me.v=Math.max(vmax,me.v-2200*dt);if(me.v<-600)me.v=-600;
   me.steer=(R?1:0)-(L?1:0);
-  const k=Math.min(1,Math.abs(me.v)/700)*(1-0.35*Math.abs(me.v)/2600)*Math.sign(me.v);
-  me.h+=me.steer*2.3*k*dt;
+  const k=Math.min(1,Math.abs(me.v)/600)*(1-0.35*Math.abs(me.v)/2600)*Math.sign(me.v);
+  me.h+=me.steer*2.4*k*dt;
   const nx=me.x+Math.sin(me.h)*me.v*dt,nz=me.z+Math.cos(me.h)*me.v*dt;
   if(hitWall(nx,nz)){if(Math.abs(me.v)>350){boom(Math.abs(me.v)/2600);shake=0.35}me.v=-me.v*0.25}
   else{me.x=nx;me.z=nz}
   for(const c of cars){if(c.gone)continue;const dx=c.x-me.x,dz=c.z-me.z,d=Math.hypot(dx,dz);
-    if(d<230){
-      const push=(230-d)/(d||1);if(!hitWall(me.x-dx*push,me.z-dz*push)){me.x-=dx*push;me.z-=dz*push}
+    if(d<150){
+      const push=(150-d)/(d||1);if(!hitWall(me.x-dx*push,me.z-dz*push)){me.x-=dx*push;me.z-=dz*push}
       if(c.cool>0)continue;c.cool=0.7;
       const speed=Math.abs(me.v);
       if(c.kind=='crim'&&!c.stopped&&speed>700){c.hits++;c.stun=1.4;me.v*=0.45;shake=0.3;thump();
-        if(c.hits>=3){c.stopped=true;c.sp=0;c.gone=0;caught++;score+=1000*level;say('Suspect stopped!  '+caught+' of 4');
+        if(c.hits>=3){c.stopped=true;c.sp=0;caught++;score+=1000*level;say('Suspect stopped!  '+caught+' of 4');
           setTimeout(()=>{c.gone=1e9},2200);
           if(caught>=4){score+=Math.floor(timeLeft)*10;level++;setTimeout(newLevel,2400)}}
         else say('Hit '+c.hits+' of 3')}
@@ -256,14 +266,25 @@ function updateMe(dt){
 // ------------------------------------------------------------ 3D: camera space, near clip, projection
 let cx0=0,cz0=0,cs=1,sn=0;
 const toCam=(x,y,z)=>{const dx=x-cx0,dz=z-cz0;return[cs*dx-sn*dz,y-CAMH,sn*dx+cs*dz]};
+const proj=v=>[SCX+F*v[0]/v[2],SCY-F*v[1]/v[2]];
 function poly(p,c){
   let q=[];for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];
     if(a[2]>=NEAR)q.push(a);
     if((a[2]>=NEAR)!=(b[2]>=NEAR)){const k=(NEAR-a[2])/(b[2]-a[2]);q.push([a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,NEAR])}}
   if(q.length<3)return;
-  fill(buf,W,H,q.map(v=>[SCX+F*v[0]/v[2],SCY-F*v[1]/v[2]]),c);
+  fill(buf,W,H,q.map(proj),c);
 }
 const quad=(a,b,c,d,col)=>poly([toCam(...a),toCam(...b),toCam(...c),toCam(...d)],col);
+const flat=(x0,z0,x1,z1,c)=>quad([x0,0,z0],[x1,0,z0],[x1,0,z1],[x0,0,z1],c);
+// a line, as the rasteriser's LINE job draws it
+function line(a,b,c){
+  if(a[2]<NEAR&&b[2]<NEAR)return;
+  if(a[2]<NEAR||b[2]<NEAR){if(a[2]<NEAR)[a,b]=[b,a];const k=(NEAR-b[2])/(a[2]-b[2]);b=[b[0]+(a[0]-b[0])*k,b[1]+(a[1]-b[1])*k,NEAR]}
+  let[x0,y0]=proj(a),[x1,y1]=proj(b);x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);
+  const dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,n=Math.max(dx,dy);if(n>2000)return;
+  let e=(dx>dy?dx:-dy)/2;
+  for(let i=0;i<=n;i++){if(x0>=0&&x0<W&&y0>=0&&y0<H)buf[y0*W+x0]=c;const e2=e;if(e2>-dx){e-=dy;x0+=sx}if(e2<dy){e+=dx;y0+=sy}}
+}
 function box(x0,z0,x1,z1,y0,y1,m,b,top){
   if(cx0<x0)quad([x0,y0,z1],[x0,y0,z0],[x0,y1,z0],[x0,y1,z1],col(m,b,0));
   if(cx0>x1)quad([x1,y0,z0],[x1,y0,z1],[x1,y1,z1],[x1,y1,z0],col(m,b,0));
@@ -271,38 +292,76 @@ function box(x0,z0,x1,z1,y0,y1,m,b,top){
   if(cz0>z1)quad([x1,y0,z1],[x0,y0,z1],[x0,y1,z1],[x1,y1,z1],col(m,b,1));
   if(top&&CAMH>y1)quad([x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1],col(m,b,2));
 }
+// rows of lit windows on the walls that face the camera
+function windows(x0,z0,x1,z1,ya,yb,b){
+  const step=b<2?170:340,w=col(13,b,0);
+  for(let y0=ya+90;y0+60<yb;y0+=step){const y1=y0+(b<2?55:110);
+    if(cx0<x0)quad([x0,y0,z1-40],[x0,y0,z0+40],[x0,y1,z0+40],[x0,y1,z1-40],w);
+    if(cx0>x1)quad([x1,y0,z0+40],[x1,y0,z1-40],[x1,y1,z1-40],[x1,y1,z0+40],w);
+    if(cz0<z0)quad([x0+40,y0,z0],[x1-40,y0,z0],[x1-40,y1,z0],[x0+40,y1,z0],w);
+    if(cz0>z1)quad([x1-40,y0,z1],[x0+40,y0,z1],[x0+40,y1,z1],[x1-40,y1,z1],w)}
+}
 function building(cx,cz,b){
-  const i=cz*N+cx,h=hgt[i],m=mat[i],x0=cx*CELL+40,z0=cz*CELL+40,x1=x0+CELL-80,z1=z0+CELL-80;
+  const i=cz*N+cx,h=hgt[i],m=mat[i],x0=cx*CELL+KERB,z0=cz*CELL+KERB,x1=x0+CELL-2*KERB,z1=z0+CELL-2*KERB;
+  if(h>2400){const s=70,top=h+500+(i%5)*120;   // a tower on top: drawn first, the block covers its foot
+    box(x0+s,z0+s,x1-s,z1-s,h,top,m,b,false);if(b<4)windows(x0+s,z0+s,x1-s,z1-s,h,top,b)}
   box(x0,z0,x1,z1,0,h,m,b,false);
-  if(b>3)return;
-  const bands=Math.min(4,Math.floor((h-80)/260));
-  for(let k=0;k<bands;k++){const y0=140+k*260,y1=y0+70,w=col(14,b,0);
-    if(cx0<x0)quad([x0,y0,z1-50],[x0,y0,z0+50],[x0,y1,z0+50],[x0,y1,z1-50],w);
-    if(cx0>x1)quad([x1,y0,z0+50],[x1,y0,z1-50],[x1,y1,z1-50],[x1,y1,z0+50],w);
-    if(cz0<z0)quad([x0+50,y0,z0],[x1-50,y0,z0],[x1-50,y1,z0],[x0+50,y1,z0],w);
-    if(cz0>z1)quad([x1-50,y0,z1],[x0+50,y0,z1],[x0+50,y1,z1],[x1-50,y1,z1],w)}
+  if(b<4)windows(x0,z0,x1,z1,0,h,b);
+  // a street light on each side facing a road, every other block
+  if((cx+cz)%2==0&&b<3)for(let d=0;d<4;d++){const v=DV[d];if(!isRoad(cx+v[0],cz+v[1]))continue;
+    const px=(cx+.5)*CELL+v[0]*(CELL/2-25),pz=(cz+.5)*CELL+v[1]*(CELL/2-25),ax=px+v[0]*90,az=pz+v[1]*90;
+    if(Math.hypot(px-cx0,pz-cz0)<300)continue;
+    const pc=col(12,b,0);line(toCam(px,0,pz),toCam(px,330,pz),pc);line(toCam(px,330,pz),toCam(ax,330,az),pc);
+    const g=toCam(ax,322,az);if(g[2]>NEAR)poly([[g[0]-16,g[1]+6,g[2]],[g[0]+16,g[1]+6,g[2]],[g[0]+16,g[1]-6,g[2]],[g[0]-16,g[1]-6,g[2]]],col(13,0,0))}
 }
 function tree(cx,cz,b){
-  const x=cx*CELL+256,z=cz*CELL+256,r=120,y0=90,ap=toCam(x,430,z);
-  box(x-22,z-22,x+22,z+22,0,y0,13,b,false);
+  const x=cx*CELL+256,z=cz*CELL+256,r=85,y0=70,ap=toCam(x,320,z);
+  box(x-14,z-14,x+14,z+14,0,y0,12,b,false);
   const c=[[x-r,y0,z-r],[x+r,y0,z-r],[x+r,y0,z+r],[x-r,y0,z+r]];
-  const f=(a,bb,s)=>poly([toCam(...c[a]),toCam(...c[bb]),ap],col(10,b,s));
+  const f=(a,bb,s)=>poly([toCam(...c[a]),toCam(...c[bb]),ap],col(9,b,s));
   if(cz0<z-r)f(0,1,1);if(cx0>x+r)f(1,2,0);if(cz0>z+r)f(2,3,1);if(cx0<x-r)f(3,0,0);
 }
 function car3d(c){
-  const v=DV[c.d],L=170,Wd=82,x=c.x,z=c.z,b=bandOf(toCam(x,0,z)[2]);
+  const v=DV[c.d],L=100,Wd=44,x=c.x,z=c.z,b=bandOf(toCam(x,0,z)[2]);
   const ex=v[0]?L:Wd,ez=v[0]?Wd:L;
-  box(x-ex,z-ez,x+ex,z+ez,12,80,c.m,b,true);
-  const kx=v[0]?60:62,kz=v[0]?62:60,ox=-v[0]*25,oz=-v[1]*25;
-  box(x+ox-kx,z+oz-kz,x+ox+kx,z+oz+kz,80,135,13,b,true);
+  box(x-ex,z-ez,x+ex,z+ez,8,42,c.m,b,true);
+  const kx=v[0]?48:36,kz=v[0]?36:48,ox=-v[0]*14,oz=-v[1]*14;
+  box(x+ox-kx,z+oz-kz,x+ox+kx,z+oz+kz,42,70,12,b,true);
+  // lights on the end that faces the camera: red at the back, white at the front
+  if(b<3)for(const s of[-1,1]){const fx=x+v[0]*L*s,fz=z+v[1]*L*s;
+    if((cx0-fx)*v[0]*s+(cz0-fz)*v[1]*s<=0)continue;
+    const lc=col(s<0?10:13,0,0),r=DV[(c.d+1)%4];
+    for(const q of[-1,1]){const lx=fx+r[0]*q*28,lz=fz+r[1]*q*28;
+      quad([lx-r[0]*9,22,lz-r[1]*9],[lx+r[0]*9,22,lz+r[1]*9],[lx+r[0]*9,34,lz+r[1]*9],[lx-r[0]*9,34,lz-r[1]*9],lc)}}
   if(c.kind=='crim'&&(c.stopped?((t*6)|0)%2:((t*3)|0)%2==0)){
-    const p=toCam(x,300,z);if(p[2]>NEAR)poly([[p[0],p[1]+60,p[2]],[p[0]+40,p[1],p[2]],[p[0],p[1]-60,p[2]],[p[0]-40,p[1],p[2]]],col(c.stopped?14:11,0,0))}
+    const p=toCam(x,200,z);if(p[2]>NEAR)poly([[p[0],p[1]+36,p[2]],[p[0]+24,p[1],p[2]],[p[0],p[1]-36,p[2]],[p[0]-24,p[1],p[2]]],col(c.stopped?13:10,0,0))}
+}
+// the ground under everything: roads with lanes, pavements round the blocks, pools of light
+function ground(x,z,cz){
+  const t2=map[z*N+x],b=bandOf(cz),X=x*CELL,Z=z*CELL,X2=X+256,Z2=Z+256;
+  if(t2==BUILD||(t2==PARK&&cellAt(x,z)==PARK&&x>=32&&x<=96&&z>=32&&z<=96)){
+    flat(X-1,Z-1,X+CELL+1,Z+CELL+1,col(15,b,0));
+    if(t2==PARK)flat(X+KERB,Z+KERB,X+CELL-KERB,Z+CELL-KERB,col(0,b,0));return}
+  if(t2!=ROAD)return;
+  flat(X-2,Z-2,X+CELL+2,Z+CELL+2,col(1,b,0));
+  if(cz>3200)return;
+  for(let d=0;d<4;d++){const v=DV[d],nx=x+v[0],nz=z+v[1];        // light from the lamps beside the road
+    if(cellAt(nx,nz)==BUILD&&(nx+nz)%2==0){const cx=X2+v[0]*170,cz2=Z2+v[1]*170;flat(cx-110,cz2-110,cx+110,cz2+110,col(16,b,0))}}
+  const ns=isRoad(x,z+1)&&isRoad(x,z-1)&&!isRoad(x+1,z)&&!isRoad(x-1,z),ew=isRoad(x+1,z)&&isRoad(x-1,z)&&!isRoad(x,z+1)&&!isRoad(x,z-1);
+  const y=col(2,b,0),wh=col(14,b,0);
+  if(ns){flat(X2-14,Z-2,X2-6,Z+CELL+2,y);flat(X2+6,Z-2,X2+14,Z+CELL+2,y);
+    for(const o of[-128,128])for(const q of[128,384])flat(X2+o-5,Z+q-70,X2+o+5,Z+q+70,wh)}
+  if(ew){flat(X-2,Z2-14,X+CELL+2,Z2-6,y);flat(X-2,Z2+6,X+CELL+2,Z2+14,y);
+    for(const o of[-128,128])for(const q of[128,384])flat(X+q-70,Z2+o-5,X+q+70,Z2+o+5,wh)}
+  if(!ns&&!ew&&cz<2000)for(let d=0;d<4;d++){const v=DV[d];if(!isRoad(x+v[0],z+v[1]))continue;   // crossings at junctions
+    for(let k=-200;k<=200;k+=80){const a=X2+v[0]*230+(v[0]?0:k),c2=Z2+v[1]*230+(v[1]?0:k);
+      flat(a-(v[0]?20:22),c2-(v[1]?20:22),a+(v[0]?20:22),c2+(v[1]?20:22),wh)}}
 }
 function render(){
   cx0=me.x-Math.sin(yaw)*CAMD;cz0=me.z-Math.cos(yaw)*CAMD;cs=Math.cos(yaw);sn=Math.sin(yaw);
   if(shake>0){cx0+=(Math.random()-.5)*shake*60;cz0+=(Math.random()-.5)*shake*60}
   buf.fill(0,0,SCY*W);
-  for(let y=SCY;y<H;y++)buf.fill(col(1,bandOf(CAMH*F/(y+0.5-SCY)),0),y*W,(y+1)*W);
+  for(let y=SCY;y<H;y++)buf.fill(col(0,bandOf(CAMH*F/(y+0.5-SCY)),0),y*W,(y+1)*W);
   // cells in reach, in painter's order: far rows first, then far columns in each row
   const ccx=Math.floor(cx0/CELL),ccz=Math.floor(cz0/CELL),list=[];
   for(let dz=-VIEW;dz<=VIEW;dz++)for(let dx=-VIEW;dx<=VIEW;dx++){
@@ -310,13 +369,7 @@ function render(){
     const c=toCam((x+.5)*CELL,0,(z+.5)*CELL);
     if(c[2]<-CELL*0.75||c[2]>FAR||Math.abs(c[0])>(c[2]+CELL)*0.75+CELL*0.75)continue;
     list.push([x,z,c[2],Math.abs(dz),Math.abs(dx)])}
-  // the ground first: roads lie flat under everything
-  for(const[x,z,cz]of list){if(map[z*N+x]!=ROAD)continue;const b=bandOf(cz),X=x*CELL,Z=z*CELL;
-    quad([X-2,0,Z-2],[X+CELL+2,0,Z-2],[X+CELL+2,0,Z+CELL+2],[X-2,0,Z+CELL+2],col(2,b,0));
-    if(cz<2600){const ns=isRoad(x,z+1)&&isRoad(x,z-1)&&!isRoad(x+1,z)&&!isRoad(x-1,z),ew=isRoad(x+1,z)&&isRoad(x-1,z)&&!isRoad(x,z+1)&&!isRoad(x,z-1);
-      const m=col(3,b,0),X2=X+256,Z2=Z+256;
-      if(ns)quad([X2-12,0,Z2-90],[X2+12,0,Z2-90],[X2+12,0,Z2+90],[X2-12,0,Z2+90],m);
-      if(ew)quad([X2-90,0,Z2-12],[X2+90,0,Z2-12],[X2+90,0,Z2+12],[X2-90,0,Z2+12],m)}}
+  for(const[x,z,cz]of list)ground(x,z,cz);
   list.sort((a,b)=>b[3]-a[3]||b[4]-a[4]);
   const inCell={};for(const c of cars)if(!(c.gone>1e8)){const k=Math.floor(c.z/CELL)*N+Math.floor(c.x/CELL);(inCell[k]||(inCell[k]=[])).push(c)}
   for(const[x,z,cz]of list){const t2=map[z*N+x],b=bandOf(cz);
@@ -335,7 +388,8 @@ function render(){
 
 // ------------------------------------------------------------ the panel below the view: text and the map
 const mapImg=ctx.createImageData(64,64);
-{const m=new Uint32Array(mapImg.data.buffer);for(let z=0;z<N;z++)for(let x=0;x<N;x++){const t2=map[z*N+x];
+{const m=new Uint32Array(mapImg.data.buffer);for(let z=0;z<64;z++)for(let x=0;x<64;x++){
+  const k=[map[2*z*N+2*x],map[2*z*N+2*x+1],map[(2*z+1)*N+2*x]],t2=k.includes(ROAD)?ROAD:k[0];
   m[(63-z)*64+x]=u32(rgb(t2==ROAD?'#8a849c':t2==BUILD?'#3a2c58':t2==PARK?'#1f4a2a':'#16301f'))}}
 const mapCv=document.createElement('canvas');mapCv.width=mapCv.height=64;mapCv.getContext('2d').putImageData(mapImg,0,0);
 function txt(s,x,y,c){ctx.fillStyle=c;ctx.fillText(s,x,y)}
@@ -345,14 +399,14 @@ function hud(){
   txt('SCORE '+String(score).padStart(6,'0'),8,H+8,'#fff');txt('LEVEL '+level,170,H+8,'#f08a4b');
   const tl=Math.max(0,Math.ceil(timeLeft));txt('TIME '+Math.floor(tl/60)+':'+String(tl%60).padStart(2,'0'),8,H+22,tl<30&&t%1<.5?'#ff4050':'#fff');
   txt('CAUGHT '+caught+'/4',170,H+22,'#fff');
-  const kmh=Math.round(Math.abs(me.v)/2600*240);txt('SPEED',8,H+36,'#a99cc0');
-  ctx.fillStyle='#2a2040';ctx.fillRect(56,H+36,120,8);ctx.fillStyle=kmh>180?'#e0223a':'#f08a4b';ctx.fillRect(56,H+36,Math.round(120*kmh/240),8);
+  const kmh=Math.round(Math.abs(me.v)*KMH);txt('SPEED',8,H+36,'#a99cc0');
+  ctx.fillStyle='#2a2040';ctx.fillRect(56,H+36,120,8);ctx.fillStyle=kmh>160?'#e0223a':'#f08a4b';ctx.fillRect(56,H+36,Math.round(120*Math.min(1,kmh/211)),8);
   txt(String(kmh).padStart(3,' ')+' KM/H',184,H+36,'#fff');
   let best=null,bd=1e9;for(const c of cars)if(c.kind=='crim'&&!c.stopped){const d=Math.hypot(c.x-me.x,c.z-me.z);if(d<bd){bd=d;best=c}}
   if(best){const a=Math.atan2(best.x-me.x,best.z-me.z),pts=['N','NE','E','SE','S','SW','W','NW'];
-    txt('SUSPECT '+Math.round(bd*0.0256/10)*10+' M '+pts[((Math.round(a/(Math.PI/4))%8)+8)%8],8,H+52,'#ffd27a')}
+    txt('SUSPECT '+Math.round(bd*METRE/10)*10+' M '+pts[((Math.round(a/(Math.PI/4))%8)+8)%8],8,H+52,'#ffd27a')}
   const mx=W-72,my=H+4;ctx.drawImage(mapCv,mx,my);ctx.strokeStyle='#e0223a';ctx.strokeRect(mx-.5,my-.5,65,65);
-  const dot=(x,z,c)=>{ctx.fillStyle=c;ctx.fillRect(mx+Math.floor(x/CELL)-1,my+63-Math.floor(z/CELL)-1,3,3)};
+  const dot=(x,z,c)=>{ctx.fillStyle=c;ctx.fillRect(mx+Math.floor(x/CELL/2)-1,my+63-Math.floor(z/CELL/2)-1,3,3)};
   for(const c of cars)if(c.kind=='crim'&&!c.stopped&&(t*4|0)%2)dot(c.x,c.z,'#ff2a3a');
   dot(me.x,me.z,'#ffffff');
 }
@@ -394,8 +448,8 @@ try{pace.checked=localStorage.getItem('rp-pace')=='1'}catch(e){}
 pace.addEventListener('change',()=>{try{localStorage.setItem('rp-pace',pace.checked?'1':'0')}catch(e){}});
 
 // ------------------------------------------------------------ the main loop
-me.x=32.5*CELL;me.z=30*CELL;
-for(let i=0;i<10;i++)cars.push(spawnCar('civ',false));for(let i=0;i<4;i++)cars.push(spawnCar('crim',false));
+me.x=64.5*CELL+128;me.z=58*CELL;
+for(let i=0;i<40;i++)cars.push(spawnCar('civ',false));for(let i=0;i<4;i++)cars.push(spawnCar('crim',false));
 let last=performance.now(),acc=0;
 function frame(now){
   requestAnimationFrame(frame);
@@ -403,12 +457,12 @@ function frame(now){
   if(pace.checked){acc+=dt;last=now;if(acc<0.04)return;dt=Math.min(0.08,acc);acc=0}else last=now;
   t+=dt;
   if(mode=='play'&&!paused){
-    updateMe(dt);for(const c of cars)moveCar(c,dt);
+    updateMe(dt);for(const c of cars){moveCar(c,dt);if(c.kind=='civ')recycle(c)}
     let d=me.h-yaw;d=Math.atan2(Math.sin(d),Math.cos(d));yaw+=d*Math.min(1,dt*5);
     timeLeft-=dt;if(timeLeft<=0){timeLeft=0;mode='over'}
     if(msgT>0)msgT-=dt;if(shake>0)shake-=dt;
   }else if(mode!='play'){
-    for(const c of cars)moveCar(c,dt);me.h+=dt*0.15;yaw=me.h;me.v=0;
+    for(const c of cars){moveCar(c,dt);if(c.kind=='civ')recycle(c)}me.h+=dt*0.15;yaw=me.h;me.v=0;
   }
   render();hud();sound();
   if(mode=='title')overlay([['RED PURSUIT','#ff4050'],['Find and stop the','#fff'],['four getaway cars','#fff'],['ENTER OR TAP TO START','#f08a4b']]);
