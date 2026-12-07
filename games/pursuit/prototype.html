@@ -451,25 +451,28 @@ function drawJunction(o){const z=toCam(o.x,o.y,o.z)[2];if(z<-1000||z>FAR)return;
   const A=O.map(v=>toCam(v.ax,o.y+5,v.az)),B=O.map(v=>toCam(v.bx,o.y+5,v.bz)),wh=col(14,bd,0);
   for(let k=0;k<n;k++){const j=(k+1)%n;if(O[k].k)poly([A[k],B[k],B[j],A[j]],wh)}     // the edge line carries on round the corner
 }
-let stamp=0;
+let stamp=0;const jst=[];
 function render(){
   cs=Math.cos(cam.yaw);sn=Math.sin(cam.yaw);cp=Math.cos(cam.pit);sp=Math.sin(cam.pit);
   const hz=clamp(Math.round(SCY+F*Math.tan(cam.pit)),0,H);
   buf.fill(0,0,hz*W);buf.fill(col(0,4,0),hz*W);
-  // cells in reach, far rows first, then far columns in each row: the painter's order for a land of heights
-  const ci=Math.floor((cam.x-ORG)/T),cj=Math.floor((cam.z-ORG)/T),list=[];
-  for(let dj=-VIEW;dj<=VIEW;dj++)for(let di=-VIEW;di<=VIEW;di++){const i=ci+di,j=cj+dj;if(i<0||j<0||i>=NG||j>=NG)continue;
-    const x=ORG+(i+.5)*T,z=ORG+(j+.5)*T,c=toCam(x,gv(i,j),z);
-    if(c[2]<-T||c[2]>FAR||Math.abs(c[0])>(c[2]+T)*0.75+T)continue;
-    list.push([i,j,c[2],Math.abs(dj),Math.abs(di)])}
-  list.sort((a,b)=>b[3]-a[3]||b[4]-a[4]);
+  // one list for the frame: land cells, road pieces, junctions and everything that stands up, each with a depth,
+  // drawn from the farthest to the nearest. A road piece or junction is drawn once, however many cells list it.
+  // Land goes a little early (so nothing standing across a cell edge is painted over) and roads go before what stands beside them.
+  const ci=Math.floor((cam.x-ORG)/T),cj=Math.floor((cam.z-ORG)/T),items=[];
   stamp++;
-  for(const[i,j,cz]of list){const c=cells[j*NG+i],bd=bandOf(cz),m=c.z?16:(i+j)&1?3:0,x0=ORG+i*T,z0=ORG+j*T,x1=x0+T,z1=z0+T;
-    const A=toCam(x0,gv(i,j),z0),B=toCam(x1,gv(i+1,j),z0),C=toCam(x1,gv(i+1,j+1),z1),D=toCam(x0,gv(i,j+1),z1);
-    poly([A,B,C],col(m,bd,c.s1));poly([A,C,D],col(m,bd,c.s2));
-    for(const s of c.segs)if(Math.max(Math.abs(s.a.x-x0-T/2),Math.abs(s.a.z-z0-T/2))<T/2+s.r.hw+300)drawSeg(s);
-    const th=c.things;for(const o of th)if(o.t=='j')drawJunction(o);
-    th.sort((a,b)=>toCam(b.x,b.y,b.z)[2]-toCam(a.x,a.y,a.z)[2]);for(const o of th)if(o.t!='j')drawThing(o)}
+  for(let dj=-VIEW;dj<=VIEW;dj++)for(let di=-VIEW;di<=VIEW;di++){const i=ci+di,j=cj+dj;if(i<0||j<0||i>=NG||j>=NG)continue;
+    const x0=ORG+i*T,z0=ORG+j*T,x1=x0+T,z1=z0+T,cc=toCam(x0+T/2,gv(i,j),z0+T/2);
+    if(cc[2]<-T||cc[2]>FAR||Math.abs(cc[0])>(cc[2]+T)*0.75+T)continue;
+    const c=cells[j*NG+i],A=toCam(x0,gv(i,j),z0),B=toCam(x1,gv(i+1,j),z0),C=toCam(x1,gv(i+1,j+1),z1),D=toCam(x0,gv(i,j+1),z1);
+    items.push({k:Math.max(A[2],B[2],C[2],D[2])+600,f:0,c,A,B,C,D,bd:bandOf(cc[2]),m:c.z?16:(i+j)&1?3:0});
+    for(const s of c.segs)if(s.st!==stamp){s.st=stamp;items.push({k:Math.max(toCam(s.a.x,s.a.y,s.a.z)[2],toCam(s.b.x,s.b.y,s.b.z)[2])+150,f:1,o:s})}
+    for(const o of c.things){const z=toCam(o.x,o.y,o.z)[2];
+      if(o.t!='j')items.push({k:z,f:3,o});else if(jst[o.pk]!==stamp){jst[o.pk]=stamp;items.push({k:z+o.r,f:2,o})}}}
+  items.sort((a,b)=>b.k-a.k);
+  for(const it of items){
+    if(it.f==0){poly([it.A,it.B,it.C],col(it.m,it.bd,it.c.s1));poly([it.A,it.C,it.D],col(it.m,it.bd,it.c.s2))}
+    else if(it.f==1)drawSeg(it.o);else if(it.f==2)drawJunction(it.o);else drawThing(it.o)}
   // compose: the palette, the sky gradient (the copper's work) and the far hills behind colour 0
   const off=Math.floor(((cam.yaw/(2*Math.PI))%1+1)%1*SW);
   for(let y=0;y<H;y++){const sr=skyRow[clamp(y-hz+139,0,139)];for(let x=0;x<W;x++){const i=y*W+x,v=buf[i];
