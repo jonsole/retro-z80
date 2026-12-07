@@ -676,7 +676,16 @@ $('bEdit').onclick=()=>setEdit(!ed.on);$('bJoin').onclick=startJoin;$('bDel').on
 $('iName').oninput=e=>{const s=ed.sel;if(s&&s.t=='r'){src.roads[s.r].name=e.target.value.slice(0,20);roads[s.r].name=src.roads[s.r].name}};
 $('iName').onfocus=()=>{if(ed.sel&&ed.sel.t=='r')snapshot()};$('iName').onchange=()=>changed(true);
 $('iLanes').onchange=e=>{const s=ed.sel;if(s&&s.t=='r'){snapshot();src.roads[s.r].lanes=+e.target.value;changed(true)}};
-function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+// saving a file: through the artifact viewer's own save where the page runs in one, else as a plain browser download
+let saver=null;if(window.claude&&claude.use)claude.use('downloads').then(d=>saver=d,()=>{});
+const toHex=b=>{let t='';for(let i=0;i<b.length;i+=32)t+=Array.from(b.subarray(i,i+32),v=>v.toString(16).padStart(2,'0')).join('')+'\n';return t};
+async function download(name,data,type){
+  if(saver){   // the viewer saves text files only: the Z80 file goes out as hex, 32 bytes a line
+    if(typeof data!='string'){name=name.replace(/\.bin$/,'-hex.txt');data=toHex(data)}
+    try{await saver.save({filename:name,data})}catch(e){if(e&&e.code!='declined')$('edStat').textContent='The file could not be saved here.'}
+    return}
+  if(window.claude){$('edStat').textContent='Saving is not ready yet. Try again in a moment.';return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 $('bSave').onclick=()=>download('pursuit-map.json',JSON.stringify(src,null,1),'application/json');
 $('bBin').onclick=()=>{build();download('world.bin',packWorld().bytes,'application/octet-stream')};
 $('bLoad').onclick=()=>$('fLoad').click();
