@@ -12,6 +12,7 @@ The browser prototype (`prototype.html`) builds its world through this format an
 | Where roads meet | Junction nodes. A road runs from one node to another and stops at a mouth short of it. A node has its own patch of tarmac, with rounded corners between the mouths, and a list of the roads that leave it |
 | The land | A coarse grid of heights, fitted to the roads when the map is built |
 | Finding what is near | Each grid cell lists the road pieces, junctions and things in it |
+| City and country | Each grid cell is country or city. The user paints the cells in the editor. City cells get paved ground; roads in them get pavements, street lamps and buildings, placed when the map is built |
 | How the map is made | In an editor in the browser prototype, which exports the Z80 file |
 
 Why a centre line and not polygons: handling (how far is the car from the middle of the road), traffic (follow the line at a lane's offset), the map and the street names all want the line. Polygons would have to be stored as well as the line.
@@ -23,7 +24,8 @@ Why a centre line and not polygons: handling (how far is the car from the middle
 | World unit | About 22.5 mm. A car is 88 units wide and about 204 long |
 | Axes | x east, z north, y up. All signed 16-bit |
 | Grid | 48 × 48 cells of 1,024 units; the map runs from −24,576 to +24,576 (about 1.1 km) |
-| Road half-width | 150 units (two lanes) or 260 units (four lanes) |
+| Road half-width | 150 units (two lanes), 260 (four lanes) or 380 (six lanes) |
+| Verge and pavement | A country road has a 46-unit verge each side; a city road a 96-unit pavement |
 
 ## 3. Two forms of the map
 
@@ -40,10 +42,12 @@ The editor always builds from the source. The Z80 only sees the built file.
 { "version": 1,
   "nodes": [ { "x": 6832, "z": 16493 } ],
   "roads": [ { "a": 0, "b": 1, "lanes": 1, "name": "Harbour Way",
-               "via": [ { "x": 9000, "z": 12000 } ] } ] }
+               "via": [ { "x": 9000, "z": 12000 } ] } ],
+  "zones": [ "000000111100…", "…" ] }
 ```
 
-- `a` and `b` are node numbers. `lanes` is lanes each way: 1 or 2.
+- `a` and `b` are node numbers. `lanes` is lanes each way: 1, 2 or 3.
+- `zones` is 48 strings of 48 characters, south row first, west cell first: `0` country, `1` city.
 - `via` points shape the road between its nodes, in order from `a` to `b`. At most 60.
 - A node takes at most four road ends. A road may start and end at the same node (a loop).
 - A node with no road is kept in the source and left out of the built file.
@@ -62,7 +66,11 @@ The editor always builds from the source. The Z80 only sees the built file.
 4. **Height.** Each other point takes the height of the land formula at its place, then the heights are smoothed along the road (four passes of a 1-2-1 average, ends held).
 5. **Sideways vector.** Each point gets a unit vector to its right, from its neighbours, in signed 1.7 fixed point. The Z80 never takes a square root.
 6. **Land.** Each grid corner takes the land formula's height, eased to the height of the nearest road point within 1,700 units (fully the road's height within 350). Stored in steps of 8 units.
-7. **Cells.** Each road piece (two points in a row) is listed in every cell within the road's half-width plus 420 units of it. Each junction is listed in every cell its patch touches. Trees and marker posts go in the cell they stand in.
+7. **Cells.** Each road piece (two points in a row) is listed in every cell within the road's half-width plus 420 units of it. Each junction is listed in every cell its patch touches. Everything else goes in the cell it stands in.
+8. **Country.** Trees are scattered over country cells, clear of roads. Marker posts stand both sides of a country road at every third point.
+9. **City.** Along a road, at every other point that lies in a city cell:
+   - A street lamp at the kerb, on alternate sides.
+   - A building each side, square to the road, set back behind the pavement: 340–430 units of frontage, 300–560 deep, 520–3,200 high (most are low; a few are towers). A building is left out if it would touch a road, a pavement, a junction or another building, or if its centre is not in a city cell.
 
 ## 4. The built file (`world.bin`)
 
@@ -142,7 +150,7 @@ One signed byte a grid corner, row by row from the south-west: height ÷ 8. Each
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 2 | Offset of the cell's list in the lists section. 0: the shared empty list |
-| 2 | 1 | Shade of its two triangles: bits 1–0 the first, bits 3–2 the second (0 normal, 1 dark, 2 light) |
+| 2 | 1 | Bits 1–0 and 3–2: shade of its two triangles (0 normal, 1 dark, 2 light). Bits 5–4: zone (0 country, 1 city) |
 
 ### 4.7 Cell list
 
@@ -150,9 +158,16 @@ One signed byte a grid corner, row by row from the south-west: height ÷ 8. Each
 |---|---|
 | Road pieces | Count, then 2 bytes each: road number, number of the piece's first point within the road |
 | Junctions | Count, then 1 byte each: node number |
-| Things | Count, then 4 bytes each: type, x within the cell ÷ 4, z within the cell ÷ 4, a value |
+| Things | Count, then each thing: type, x within the cell ÷ 4, z within the cell ÷ 4, then what its type needs |
 
-Thing types: 1 tree (value = size × 100), 2 marker post. Buildings and street lamps take further types in a later stage.
+| Type | Thing | Bytes | After type, x and z |
+|---|---|---|---|
+| 1 | Tree | 4 | Size × 100 |
+| 2 | Marker post | 4 | 0 |
+| 3 | Building | 8 | Angle of its frontage (256 to the turn, 0 north, clockwise); half its frontage ÷ 4; half its depth ÷ 4; height ÷ 16; colour (materials 4–8) |
+| 4 | Street lamp | 4 | Angle its arm points, towards the road |
+
+A building's position is its centre. Its windows are not stored: the game draws rows of them as dashed lines.
 
 ### 4.8 Names
 
@@ -160,7 +175,7 @@ One byte of length, then ASCII. At most 20 characters.
 
 ### 4.9 Size
 
-The first map (10 junctions, 15 roads, 865 points, with its trees and marker posts) builds to 38.3 KB: points 6.9 KB, land 2.4 KB, cells 6.9 KB, lists 20.8 KB.
+The first map (14 junctions, 22 roads, 962 points, with its trees, posts, lamps and buildings) builds to 42.5 KB: points 7.7 KB, land 2.4 KB, cells 6.9 KB, lists 23.6 KB.
 
 ## 5. Limits
 
@@ -178,6 +193,7 @@ The first map (10 junctions, 15 roads, 865 points, with its trees and marker pos
 | Test | State |
 |---|---|
 | The prototype builds the first map and drives on it | Done, by script |
+| Editor: paint a patch of city | Done, by script |
 | Editor: move a point, add a junction, join two points, end a road on another road (splits it), rename, change lanes, undo, drive from a point | Done, by script |
 | Save the map and load it again gives the same built file | Not done |
 | A reader written from this document alone reads `world.bin` and matches the prototype's world | Not done |
@@ -191,4 +207,6 @@ The first map (10 junctions, 15 roads, 865 points, with its trees and marker pos
 4. **How the Z80 pages the file** through its MMU is not settled; no record crosses a page badly if tables are paged one at a time, but this is untested.
 5. **Junction markings.** Road markings stop at the mouths. Give-way lines and traffic lights wait for the traffic stage. Two roads that meet at a sharp angle give a long, pointed patch.
 7. **Is the car on a junction?** The prototype tests the outline as a polygon. The Z80 may test the fan triangles, or the radius alone.
+8. **Buildings are placed by rule, not by hand.** The user cannot yet place, remove or size one building. Blocks are one building deep; the middle of a block is empty.
+9. **A building is seen only within the view distance** (nine cells). A far skyline for the city, on the scrolled layer, is not done.
 6. **Width along a road is fixed.** A road that widens needs a node where it changes.

@@ -33,6 +33,7 @@ canvas:focus-visible{box-shadow:0 0 0 3px var(--sun)}
 .bar .edonly{display:contents}
 .tools button,.tools input,.tools select{font:600 15px Barlow,system-ui,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #4a3a70;border-radius:6px;padding:8px 12px;min-height:40px}
 .tools button{cursor:pointer}.tools button:hover:not(:disabled){border-color:var(--sun)}
+.tools button[aria-pressed=true]{background:var(--sun);border-color:var(--sun);color:#1a0d10}
 .tools button.main{background:var(--red);border-color:var(--red);color:#fff}
 .tools button:disabled,.tools input:disabled,.tools select:disabled{opacity:.4;cursor:default}
 .tools label{display:flex;gap:6px;align-items:center;color:var(--dim)}
@@ -57,7 +58,7 @@ kbd{font:12px "Press Start 2P",monospace;background:var(--panel);border:1px soli
 <body>
 <header>
   <h1>Red Pursuit</h1>
-  <p>Stage 1: the car and the road. Drive the bending roads over the hills, then reshape the map yourself in the editor.</p>
+  <p>Stage 2: the city. Wide roads between high-rise blocks in the middle, open country roads around it, and an editor to reshape both.</p>
 </header>
 <div class="stage">
   <div class="bezel">
@@ -76,8 +77,10 @@ kbd{font:12px "Press Start 2P",monospace;background:var(--panel);border:1px soli
       <button id="bDel">Delete</button>
       <button id="bUndo">Undo</button>
       <label>Name <input id="iName" maxlength="20" size="16"></label>
-      <label>Lanes <select id="iLanes"><option value="1">Two</option><option value="2">Four</option></select></label>
+      <label>Lanes <select id="iLanes"><option value="1">Two</option><option value="2">Four</option><option value="3">Six</option></select></label>
       <button id="bDrive">Drive from here</button>
+      <button id="bCity" aria-pressed="false">Paint city</button>
+      <button id="bCountry" aria-pressed="false">Paint country</button>
     </span>
   </div>
   <div class="bar edonly">
@@ -108,7 +111,8 @@ kbd{font:12px "Press Start 2P",monospace;background:var(--panel);border:1px soli
       <li>Drag a point to move it. Drag open land to move the view; the wheel zooms.</li>
       <li>Double-click a road to add a point; double-click open land to add a junction.</li>
       <li>Select a point and press <b>Road from here</b>, then click where the road should end. Ending on a road makes a junction there.</li>
-      <li>Click a road to name it or change its lanes.</li>
+      <li>Click a road to name it or give it two, four or six lanes.</li>
+      <li><b>Paint city</b> and <b>Paint country</b> set what each square of land is. City squares get pavements, street lamps and buildings along their roads.</li>
       <li>The map is kept in this browser; <b>Save the map</b> keeps a copy as a file.</li>
     </ul>
   </section>
@@ -118,7 +122,8 @@ kbd{font:12px "Press Start 2P",monospace;background:var(--panel);border:1px soli
       <li>Lift off or brake before a tight bend: at speed the car runs wide and slides.</li>
       <li>Take a crest flat out and the car leaves the ground.</li>
       <li>Grass has half the grip and slows you down.</li>
-      <li>The inner ring is four lanes wide; the outer loop and the link roads have two.</li>
+      <li>The ring round the city has six lanes, the streets inside it four, and the country roads two.</li>
+      <li>Buildings and trees stop the car.</li>
     </ul>
   </section>
   <section>
@@ -145,9 +150,9 @@ let seed=1;
 const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 
 // ------------------------------------------------------------ palette: 1 + material*15 + band*3 + face (0 shows the sky)
-// materials: 0 grass, 1 asphalt, 2 yellow line, 3 second grass, 4-8 buildings (later), 9 leaves, 10 red light,
-// 11 suspect car (later), 12 dark, 13 warm light, 14 white, 15 verge, 16 lit asphalt (later)
-const MAT=['#2f6a3a','#3a3944','#e8c84a','#2a5c38','#2f4f6f','#6a4a5a','#3f5a5a','#5a5068','#704a3a','#24552c','#ff2a3a','#e0a020','#16141f','#ffd27a','#d0d2dc','#6b6250','#6a5a52'];
+// materials: 0 grass, 1 asphalt, 2 yellow line, 3 second grass, 4-8 buildings, 9 leaves, 10 red light,
+// 11 suspect car (later), 12 dark, 13 warm light, 14 white, 15 verge, 16 concrete (city ground and pavements)
+const MAT=['#2f6a3a','#3a3944','#e8c84a','#2a5c38','#2f4f6f','#6a4a5a','#3f5a5a','#5a5068','#704a3a','#24552c','#ff2a3a','#e0a020','#16141f','#ffd27a','#d0d2dc','#6b6250','#56546a'];
 const GLOW=new Set([10,13]),HAZE=rgb('#5a3f6e'),FACE=[1,0.78,1.16];
 const pal=new Uint32Array(256);
 for(let m=0;m<17;m++)for(let b=0;b<5;b++)for(let f=0;f<3;f++){
@@ -175,11 +180,15 @@ function defaultWorld(){
   for(let k=0;k<5;k++){const a=k/5*2*Math.PI+0.3,A=near(oc,a),B=near(ic,a+0.35*(rnd()<0.5?1:-1));links.push([node(on,oc,A),node(inn,ic,B),(rnd()*2-1)*1100])}
   const ringRoads=(c,m,lanes)=>{const ks=[...m.keys()].sort((p,q)=>p-q);ks.forEach((k,i)=>{const e=ks[(i+1)%ks.length],via=[];
     for(let j=(k+1)%c.length;j!=e;j=(j+1)%c.length)via.push({...c[j]});rds.push({a:m.get(k),b:m.get(e),lanes,via})})};
-  ringRoads(oc,on,1);ringRoads(ic,inn,2);
+  // the city centre: two junctions joined by an avenue, and four streets out to the inner ring
+  const c1=nodes.push({x:-1600,z:700})-1,c2=nodes.push({x:1700,z:-800})-1,sp=[[1,c2],[3,c2],[6,c1],[8,c1]].map(([i,c])=>[node(inn,ic,i),c]);
+  ringRoads(oc,on,1);ringRoads(ic,inn,3);
+  rds.push({a:c1,b:c2,lanes:2,via:[]});for(const[a,b]of sp)rds.push({a,b,lanes:2,via:[]});
   for(const[a,b,bend]of links){const A=nodes[a],B=nodes[b],l=Math.hypot(B.x-A.x,B.z-A.z);
     rds.push({a,b,lanes:1,via:[{x:Math.round((A.x+B.x)/2+(B.z-A.z)/l*bend),z:Math.round((A.z+B.z)/2-(B.x-A.x)/l*bend)}]})}
   rds.forEach((r,i)=>r.name=NAMES[i%NAMES.length]);
-  return{version:1,nodes,roads:rds};
+  const zones=[];for(let j=0;j<NG;j++){let t='';for(let i=0;i<NG;i++)t+=Math.hypot(ORG+(i+.5)*T,ORG+(j+.5)*T)<10200?'1':'0';zones.push(t)}
+  return{version:1,nodes,roads:rds,zones};
 }
 // check a map read from a file or from storage; throws if it is not one
 function checkWorld(o){
@@ -187,14 +196,19 @@ function checkWorld(o){
   const pt=p=>{if(!p||!isFinite(p.x)||!isFinite(p.z))throw new Error('bad point');return{x:clamp(Math.round(p.x),-EDGE,EDGE),z:clamp(Math.round(p.z),-EDGE,EDGE)}};
   const nodes=o.nodes.map(pt),roads=o.roads.map(r=>{
     if(!r||!Number.isInteger(r.a)||!Number.isInteger(r.b)||!nodes[r.a]||!nodes[r.b]||!Array.isArray(r.via))throw new Error('bad road');
-    return{a:r.a,b:r.b,lanes:r.lanes==2?2:1,name:String(r.name||'').slice(0,20),via:r.via.slice(0,60).map(pt)}});
-  return{version:1,nodes,roads};
+    return{a:r.a,b:r.b,lanes:r.lanes==2?2:r.lanes==3?3:1,name:String(r.name||'').slice(0,20),via:r.via.slice(0,60).map(pt)}});
+  const zones=[];for(let j=0;j<NG;j++){const t=Array.isArray(o.zones)?String(o.zones[j]||''):'';let u='';for(let i=0;i<NG;i++)u+=t[i]=='1'?'1':'0';zones.push(u)}
+  return{version:1,nodes,roads,zones};
 }
+// zones: one character a grid cell, '0' country, '1' city
+const zoneOf=(i,j)=>i<0||j<0||i>=NG||j>=NG?0:src.zones[j].charCodeAt(i)-48;
+const zoneAt=(x,z)=>zoneOf(Math.floor((x-ORG)/T),Math.floor((z-ORG)/T));
+function setZone(i,j,v){if(i<0||j<0||i>=NG||j>=NG||zoneOf(i,j)==v)return false;const t=src.zones[j];src.zones[j]=t.slice(0,i)+v+t.slice(i+1);return true}
 
 let src=null,roads=[],junctions=[],cells=[];
 const G=new Float32Array((NG+1)*(NG+1));
 const ctlOf=r=>[src.nodes[r.a],...r.via,src.nodes[r.b]];
-const HW=l=>l==2?260:150;
+const HW=l=>[150,150,260,380][l]||150,PAVE=96,VERGE=46;
 // the roads as lines of points: a smooth curve through each road's nodes and via points, a point about every 230 units
 function buildRoads(){
   const ends=src.nodes.map(()=>[]);
@@ -211,12 +225,12 @@ function buildRoads(){
       for(let j=0;j<m;j++){const t=j/m,t2=t*t,t3=t2*t,q=k=>0.5*(2*p1[k]+(p2[k]-p0[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t2+(3*p1[k]-p0[k]-3*p2[k]+p3[k])*t3);
         pts.push({x:Math.round(q('x')),z:Math.round(q('z')),c:s})}}
     const e=c[c.length-1];pts.push({x:e.x,z:e.z,c:c.length-2});
-    return{pts,hw:HW(r.lanes),four:r.lanes==2,name:r.name,idx:i};
+    return{pts,hw:HW(r.lanes),lanes:r.lanes,four:r.lanes>=2,name:r.name,idx:i};
   });
   // the shape of each junction: every road stops at a mouth square to it, and the corners between the mouths are rounded
   junctions=[];
   src.nodes.forEach((n,ni)=>{const E=ends[ni];if(!E.length)return;
-    const q={x:n.x,z:n.z,y:Math.round(H0(n.x,n.z)),node:ni,ends:E.map(e=>[e.i,e.e]),out:null,r:0,plain:false};junctions.push(q);
+    const q={x:n.x,z:n.z,y:Math.round(H0(n.x,n.z)),node:ni,ends:E.map(e=>[e.i,e.e]),out:null,r:0,plain:false,city:zoneAt(n.x,n.z)};junctions.push(q);const vw=q.city?PAVE:VERGE;
     if(E.length==1){q.r=Math.ceil((roads[E[0].i].hw+60)/4)*4;return}
     if(E.length==2&&src.roads[E[0].i].lanes==src.roads[E[1].i].lanes){q.plain=true;return}   // one road passing through
     const es=E.map(e=>{const R=roads[e.i],P=e.e?[...R.pts].reverse():R.pts;let acc=0,len=0,k=0;
@@ -232,7 +246,7 @@ function buildRoads(){
     for(const a of es){a.cut=Math.max(70,Math.min(Math.max(a.tR,a.tL,0)+70,a.len*0.45));
       a.mx=a.dx*a.cut;a.mz=a.dz*a.cut}
     const out=[],V=(x,z,k,sx,sz)=>{const l=Math.hypot(x,z)||1,ux=k==2?-x/l:sx,uz=k==2?-z/l:sz;   // ux,uz point into the tarmac
-      out.push({x:Math.round(n.x+x),z:Math.round(n.z+z),k,vx:n.x+x-ux*46,vz:n.z+z-uz*46,ax:n.x+x+ux*10,az:n.z+z+uz*10,bx:n.x+x+ux*20,bz:n.z+z+uz*20})};
+      out.push({x:Math.round(n.x+x),z:Math.round(n.z+z),k,vx:n.x+x-ux*vw,vz:n.z+z-uz*vw,ax:n.x+x+ux*10,az:n.z+z+uz*10,bx:n.x+x+ux*20,bz:n.z+z+uz*20})};
     es.forEach((a,i)=>{const b=es[(i+1)%m],Rx=a.mx+a.rx*a.hw,Rz=a.mz+a.rz*a.hw,Lx=b.mx-b.rx*b.hw,Lz=b.mz-b.rz*b.hw;
       V(a.mx-a.rx*a.hw,a.mz-a.rz*a.hw,0,a.rx,a.rz);V(Rx,Rz,1,-a.rx,-a.rz);
       for(const t of[1/3,2/3]){const w=1-t;V(w*w*Rx+2*w*t*a.X.x+t*t*Lx,w*w*Rz+2*w*t*a.X.z+t*t*Lz,2)}});
@@ -247,6 +261,7 @@ function buildRoads(){
   for(const R of roads){const pts=R.pts,n=pts.length;
     for(let k=0;k<n;k++){const p=pts[k];if(p.fix)continue;const a=pts[Math.max(0,k-1)],b=pts[Math.min(n-1,k+1)],l=Math.hypot(b.x-a.x,b.z-a.z)||1;
       p.rx=Math.round((b.z-a.z)/l*127)/127;p.rz=Math.round(-(b.x-a.x)/l*127)/127;p.y=H0(p.x,p.z)}
+    for(const p of pts)p.city=zoneAt(p.x,p.z);
     for(let pass=0;pass<4;pass++){const y=pts.map(p=>p.y);for(let k=1;k<n-1;k++)pts[k].y=(y[k-1]+2*y[k]+y[k+1])/4}
     for(const p of pts)p.y=Math.round(p.y)}
   nodeUse=ends.map(e=>e.length);
@@ -272,18 +287,37 @@ function buildLand(){
   for(let j=0;j<NG;j++)for(let i=0;i<NG;i++){
     const sh=(ax,ay,az,bx,by,bz)=>{const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,l=Math.hypot(nx,ny,nz),d=Math.abs(nx*LIGHT[0]+ny*LIGHT[1]+nz*LIGHT[2])/l;return d>0.865?2:d>0.8?0:1};
     const a=gv(i,j),b=gv(i+1,j),c=gv(i+1,j+1),d=gv(i,j+1);
-    cells.push({s1:sh(T,b-a,0,T,c-a,T),s2:sh(T,c-a,T,0,d-a,T),segs:[],things:[]});
+    cells.push({s1:sh(T,b-a,0,T,c-a,T),s2:sh(T,c-a,T,0,d-a,T),segs:[],things:[],blds:[],z:zoneOf(i,j)});
   }
-  for(const r of roads){const n=r.pts.length;for(let k=0;k<n-1;k++){const s={r,a:r.pts[k],b:r.pts[k+1],k};
+  for(const r of roads){const n=r.pts.length;for(let k=0;k<n-1;k++){const s={r,a:r.pts[k],b:r.pts[k+1],k,city:r.pts[k].city&&r.pts[k+1].city};
     addTo(s.a.x,s.a.z,s.b.x,s.b.z,r.hw+420,c=>c.segs.push(s))}}
   junctions.forEach((q,i)=>{if(!q.plain)addTo(q.x,q.z,q.x,q.z,q.r+50,c=>c.things.push({t:'j',pk:i,...q}))});
-  // trees, and marker posts along the roads
-  seed=99;const snap=v=>Math.floor(v/4)*4;
+  // trees in the country; marker posts along country roads, street lamps along city ones
+  seed=99;const snap=v=>Math.floor(v/4)*4,nearJ=(x,z,m)=>junctions.some(q=>Math.hypot(q.x-x,q.z-z)<q.r+m);
   for(let n=0;n<1500;n++){const x=snap((rnd()*2-1)*23000),z=snap((rnd()*2-1)*23000),s=Math.round(80+rnd()*70),r=roadAt(x,z);if(r&&r.d<r.hw+170)continue;
-    if(junctions.some(q=>Math.hypot(q.x-x,q.z-z)<q.r+150))continue;
+    if(zoneAt(x,z)||nearJ(x,z,150))continue;
     const c=cellOf(x,z);if(c)c.things.push({t:'t',x,z,y:landY(x,z),s:s/100})}
-  for(const r of roads)r.pts.forEach((p,k)=>{if(k%3)return;for(const s of[-1,1]){const x=snap(p.x+p.rx*s*(r.hw+38)),z=snap(p.z+p.rz*s*(r.hw+38)),c=cellOf(x,z);
-    if(c&&!junctions.some(q=>Math.hypot(q.x-x,q.z-z)<q.r+150))c.things.push({t:'p',x,z,y:p.y})}});
+  for(const r of roads)r.pts.forEach((p,k)=>{
+    if(p.city){if(k%2)return;const sd=k&2?1:-1,x=snap(p.x+p.rx*sd*(r.hw+24)),z=snap(p.z+p.rz*sd*(r.hw+24)),c=cellOf(x,z);
+      if(c&&!nearJ(x,z,60))c.things.push({t:'l',x,z,y:p.y,a:Math.round(Math.atan2(-p.rx*sd,-p.rz*sd)/(2*Math.PI)*256)&255});return}
+    if(k%3)return;for(const sd of[-1,1]){const x=snap(p.x+p.rx*sd*(r.hw+38)),z=snap(p.z+p.rz*sd*(r.hw+38)),c=cellOf(x,z);
+      if(c&&!nearJ(x,z,150))c.things.push({t:'p',x,z,y:p.y})}});
+  // the city's buildings: one on each side of every other road point in a city cell, square to the road, where there is room
+  seed=1234;const all=[];
+  const corners=(x,z,a,hw,hd)=>{const an=a/256*2*Math.PI,ux=Math.sin(an),uz=Math.cos(an),vx=uz,vz=-ux;
+    return[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>[x+ux*hw*i+vx*hd*j,z+uz*hw*i+vz*hd*j])};
+  const apart=(A,B)=>{for(const P of[A,B])for(let k=0;k<2;k++){const ax=P[k+1][0]-P[k][0],az=P[k+1][1]-P[k][1],pr=Q=>{let lo=1e9,hi=-1e9;for(const q of Q){const d=q[0]*ax+q[1]*az;if(d<lo)lo=d;if(d>hi)hi=d}return[lo,hi]},[a0,a1]=pr(A),[b0,b1]=pr(B);
+    if(a1<b0+1||b1<a0+1)return true}return false};
+  for(const r of roads)r.pts.forEach((p,k)=>{if(!p.city||k%2||k==0||k==r.pts.length-1)return;
+    const q=r.pts[k+1],o=r.pts[k-1],a=Math.round(Math.atan2(q.x-o.x,q.z-o.z)/(2*Math.PI)*256)&255;
+    for(const sd of[-1,1]){const hw=Math.round((170+rnd()*44)/4)*4,hd=Math.round((150+rnd()*130)/4)*4,t=rnd(),h=Math.round((520+t*t*2700)/16)*16,m=4+Math.floor(rnd()*5);
+      const dist=r.hw+PAVE+14+hd,x=snap(p.x+p.rx*sd*dist),z=snap(p.z+p.rz*sd*dist),c=cellOf(x,z);
+      if(!c||!c.z||Math.abs(x)>EDGE-300||Math.abs(z)>EDGE-300||nearJ(x,z,PAVE+Math.max(hw,hd)))continue;
+      const cs=corners(x,z,a,hw,hd),probe=[...cs,[x,z],...cs.map((v,i)=>[(v[0]+cs[(i+1)&3][0])/2,(v[1]+cs[(i+1)&3][1])/2])];
+      if(probe.some(([px,pz])=>{const rd=roadAt(px,pz);return rd&&rd.d<rd.hw+PAVE+6}))continue;
+      if(all.some(b=>Math.hypot(b.x-x,b.z-z)<900&&!apart(cs,b.c)))continue;
+      const b={t:'b',x,z,y:Math.min(...cs.map(v=>landY(v[0],v[1])))-8,a,hw,hd,h,m,c:cs};all.push(b);c.things.push(b);
+      addTo(Math.min(...cs.map(v=>v[0])),Math.min(...cs.map(v=>v[1])),Math.max(...cs.map(v=>v[0])),Math.max(...cs.map(v=>v[1])),60,cl=>cl.blds.push(b))}});
   drawMap();
 }
 function build(){buildRoads();buildLand()}
@@ -314,8 +348,9 @@ function packWorld(){
     if(!c.segs.length&&!th.length&&!nd.length){at.push(0);continue}
     at.push(lists.length);lists.push(c.segs.length);for(const s of c.segs)lists.push(s.r.idx,s.k);
     lists.push(nd.length);for(const q of nd)lists.push(q.pk);
-    lists.push(th.length);for(const q of th)lists.push(q.t=='t'?1:2,(q.x-ORG)/4&255,(q.z-ORG)/4&255,q.t=='t'?Math.round(q.s*100):0)}
-  mark('cells');cells.forEach((c,i)=>{u16(at[i]);u8(c.s1|c.s2<<2)});
+    lists.push(th.length);for(const q of th){const x=(q.x-ORG)/4&255,z=(q.z-ORG)/4&255;
+      if(q.t=='b')lists.push(3,x,z,q.a,q.hw/4,q.hd/4,q.h/16,q.m);else lists.push(q.t=='t'?1:q.t=='p'?2:4,x,z,q.t=='t'?Math.round(q.s*100):q.t=='l'?q.a:0)}}
+  mark('cells');cells.forEach((c,i)=>{u16(at[i]);u8(c.s1|c.s2<<2|c.z<<4)});
   mark('lists');for(const v of lists)u8(v);
   mark('names');for(const n of names){u8(n.length);for(const c of n)u8(c.charCodeAt(0)<128?c.charCodeAt(0):63)}
   mark('end');
@@ -364,14 +399,36 @@ function line(a,b,c){
 // ------------------------------------------------------------ drawing the land, the roads and what stands on them
 // a strip of road between two of its points, from offset o0 to o1 across it
 const strip=(a,b,o0,o1,c,up)=>quad([a.x+a.rx*o0,a.y+up,a.z+a.rz*o0],[a.x+a.rx*o1,a.y+up,a.z+a.rz*o1],[b.x+b.rx*o1,b.y+up,b.z+b.rz*o1],[b.x+b.rx*o0,b.y+up,b.z+b.rz*o0],c);
+function dashed(a,b,c,per){
+  if(a[2]<NEAR||b[2]<NEAR)return;
+  let[x0,y0]=proj(a),[x1,y1]=proj(b);x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);
+  const dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,n=Math.max(dx,dy);if(n>900)return;
+  let e=(dx>dy?dx:-dy)/2;
+  for(let i=0;i<=n;i++){if(i%per<per>>1&&x0>=0&&x0<W&&y0>=0&&y0<H)buf[y0*W+x0]=c;const e2=e;if(e2>-dx){e-=dy;x0+=sx}if(e2<dy){e+=dx;y0+=sy}}
+}
+// a building: the walls that face the camera, with rows of lit windows as dashed lines (the rasteriser's line pattern)
+function building(o,bd){
+  const top=o.y+o.h,lit=col(13,Math.min(4,bd+1),0);
+  for(let k=0;k<4;k++){const j=(k+1)&3,[ax,az]=o.c[k],[bx,bz]=o.c[j],ex=bx-ax,ez=bz-az;
+    if((ex*(o.z-az)-ez*(o.x-ax))*(ex*(cam.z-az)-ez*(cam.x-ax))>=0)continue;
+    poly([toCam(ax,o.y,az),toCam(bx,o.y,bz),toCam(bx,top,bz),toCam(ax,top,az)],col(o.m,bd,k&1));
+    if(bd>2)continue;const n=Math.min(12,Math.floor(o.h/130));
+    for(let f=1;f<=n;f++){if((o.x+o.z+f*7+k*3)%5==0)continue;const y=o.y+o.h*f/(n+1);dashed(toCam(ax,y,az),toCam(bx,y,bz),lit,bd?4:6)}}
+  if(cam.y>top)poly(o.c.map(v=>toCam(v[0],top,v[1])),col(o.m,bd,2));
+}
+function lamp(o,c,bd){if(bd>2)return;const an=o.a/256*2*Math.PI,t=toCam(o.x,o.y+175,o.z),e=toCam(o.x+Math.sin(an)*60,o.y+175,o.z+Math.cos(an)*60);
+  line(c,t,col(12,bd,0));line(t,e,col(12,bd,0));if(e[2]<NEAR)return;const q=proj(e),px=Math.round(q[0]),py=Math.round(q[1]);
+  for(let i=0;i<(bd?1:2);i++)if(px+i>=0&&px+i<W&&py>=0&&py<H)buf[py*W+px+i]=col(13,0,0)}
 function drawSeg(s){
   const{a,b,r}=s,hw=r.hw,z=toCam((a.x+b.x)/2,a.y,(a.z+b.z)/2)[2];if(z<-400||z>FAR+400)return;const bd=bandOf(z);
-  strip(a,b,-hw-46,-hw+4,col(15,bd,0),2);strip(a,b,hw-4,hw+46,col(15,bd,0),2);strip(a,b,-hw,hw,col(1,bd,0),4);
+  const vg=s.city?col(16,bd,2):col(15,bd,0),vw=s.city?PAVE:VERGE;
+  strip(a,b,-hw-vw,-hw+4,vg,2);strip(a,b,hw-4,hw+vw,vg,2);strip(a,b,-hw,hw,col(1,bd,0),4);
   if(z>4600)return;
-  const wh=col(14,bd,0),ye=col(2,bd,0);
+  const wh=col(14,bd,0),ye=col(2,bd,0),n=r.lanes;
   strip(a,b,-hw+10,-hw+20,wh,5);strip(a,b,hw-20,hw-10,wh,5);
-  if(r.four){strip(a,b,-14,-5,ye,5);strip(a,b,5,14,ye,5);if(s.k%2==0){strip(a,b,-hw/2-5,-hw/2+5,wh,5);strip(a,b,hw/2-5,hw/2+5,wh,5)}}
-  else if(s.k%2==0)strip(a,b,-5,5,wh,5);
+  if(n==1){if(s.k%2==0)strip(a,b,-5,5,wh,5);return}
+  strip(a,b,-14,-5,ye,5);strip(a,b,5,14,ye,5);
+  if(s.k%2==0)for(let i=1;i<n;i++){const o=hw*i/n;strip(a,b,-o-5,-o+5,wh,5);strip(a,b,o-5,o+5,wh,5)}
 }
 function tree(o,bd){
   const{x,z,y,s}=o,r=95*s,y0=y+60*s,ap=toCam(x,y+330*s,z);
@@ -380,14 +437,14 @@ function tree(o,bd){
   if(cam.z<z-r)f(0,1,1);if(cam.x>x+r)f(1,2,0);if(cam.z>z+r)f(2,3,1);if(cam.x<x-r)f(3,0,0);
 }
 function drawThing(o){
-  const c=toCam(o.x,o.y,o.z);if(c[2]<NEAR||c[2]>FAR)return;const bd=bandOf(c[2]);
-  if(o.t=='t')tree(o,bd);
+  const c=toCam(o.x,o.y,o.z);if(c[2]<(o.t=='b'?-400:NEAR)||c[2]>FAR)return;const bd=bandOf(Math.max(0,c[2]));
+  if(o.t=='t')tree(o,bd);else if(o.t=='b')building(o,bd);else if(o.t=='l')lamp(o,c,bd);
   else if(o.t=='p'){if(bd<3){line(c,toCam(o.x,o.y+62,o.z),col(14,bd,0));const t2=toCam(o.x,o.y+66,o.z),q=proj(t2);
     const px=Math.round(q[0]),py=Math.round(q[1]);if(px>=0&&px<W&&py>=0&&py<H)buf[py*W+px]=col(10,0,0)}}
 }
 function drawJunction(o){const z=toCam(o.x,o.y,o.z)[2];if(z<-1000||z>FAR)return;const bd=bandOf(z),tar=col(1,bd,0);
   if(!o.out){const p=[];for(let k=0;k<10;k++){const a=k/10*2*Math.PI;p.push(toCam(o.x+Math.sin(a)*o.r,o.y+4,o.z+Math.cos(a)*o.r))}poly(p,tar);return}
-  const O=o.out,n=O.length,C=toCam(o.x,o.y+4,o.z),V=O.map(v=>toCam(v.x,o.y+4,v.z)),U=O.map(v=>toCam(v.vx,o.y+2,v.vz)),g=col(15,bd,0);
+  const O=o.out,n=O.length,C=toCam(o.x,o.y+4,o.z),V=O.map(v=>toCam(v.x,o.y+4,v.z)),U=O.map(v=>toCam(v.vx,o.y+2,v.vz)),g=o.city?col(16,bd,2):col(15,bd,0);
   for(let k=0;k<n;k++){const j=(k+1)%n;if(O[k].k)poly([V[k],U[k],U[j],V[j]],g)}      // the verge round each corner; a mouth has none
   for(let k=0;k<n;k++)poly([C,V[k],V[(k+1)%n]],tar);
   if(z>4600)return;
@@ -407,7 +464,7 @@ function render(){
     list.push([i,j,c[2],Math.abs(dj),Math.abs(di)])}
   list.sort((a,b)=>b[3]-a[3]||b[4]-a[4]);
   stamp++;
-  for(const[i,j,cz]of list){const c=cells[j*NG+i],bd=bandOf(cz),m=(i+j)&1?3:0,x0=ORG+i*T,z0=ORG+j*T,x1=x0+T,z1=z0+T;
+  for(const[i,j,cz]of list){const c=cells[j*NG+i],bd=bandOf(cz),m=c.z?16:(i+j)&1?3:0,x0=ORG+i*T,z0=ORG+j*T,x1=x0+T,z1=z0+T;
     const A=toCam(x0,gv(i,j),z0),B=toCam(x1,gv(i+1,j),z0),C=toCam(x1,gv(i+1,j+1),z1),D=toCam(x0,gv(i,j+1),z1);
     poly([A,B,C],col(m,bd,c.s1));poly([A,C,D],col(m,bd,c.s2));
     for(const s of c.segs)if(Math.max(Math.abs(s.a.x-x0-T/2),Math.abs(s.a.z-z0-T/2))<T/2+s.r.hw+300)drawSeg(s);
@@ -509,6 +566,8 @@ function updateMe(dt){
   // trees stop it; the edge of the world turns it back
   const c=cellOf(nx,nz);let hit=!c||Math.abs(nx)>23500||Math.abs(nz)>23500;
   if(c)for(const o of c.things)if(o.t=='t'&&Math.hypot(o.x-nx,o.z-nz)<45)hit=true;
+  if(c)for(const o of c.blds){const an=o.a/256*2*Math.PI,ux=Math.sin(an),uz=Math.cos(an),dx=nx-o.x,dz=nz-o.z;
+    if(Math.abs(dx*ux+dz*uz)<o.hw+50&&Math.abs(dx*uz-dz*ux)<o.hd+50)hit=true}
   if(hit){if(Math.hypot(me.vx,me.vz)>350)boom(0.6);me.vx*=-0.3;me.vz*=-0.3;nx=me.x;nz=me.z}
   me.x=nx;me.z=nz;
   // up and down: it follows the ground until the ground falls away faster than it can fall
@@ -539,7 +598,8 @@ function say(s){note=s;noteT=1.2}
 // ------------------------------------------------------------ the panel below the view
 const MS=48000/136,mapCv=document.createElement('canvas');mapCv.width=mapCv.height=136;
 function drawMap(){const m=mapCv.getContext('2d');m.fillStyle='#16301f';m.fillRect(0,0,136,136);m.strokeStyle='#a8a2ba';m.lineJoin='round';
-  for(const r of roads){m.lineWidth=r.four?2.4:1.4;m.beginPath();r.pts.forEach((p,i)=>{const x=(p.x+24000)/MS,y=136-(p.z+24000)/MS;i?m.lineTo(x,y):m.moveTo(x,y)});m.stroke()}}
+  m.fillStyle='#3a3850';const cw=T/MS;for(let j=0;j<NG;j++)for(let i=0;i<NG;i++)if(zoneOf(i,j))m.fillRect((ORG+i*T+24000)/MS,136-(ORG+(j+1)*T+24000)/MS,cw+.5,cw+.5);
+  for(const r of roads){m.lineWidth=[1.4,1.4,2.2,3][r.lanes];m.beginPath();r.pts.forEach((p,i)=>{const x=(p.x+24000)/MS,y=136-(p.z+24000)/MS;i?m.lineTo(x,y):m.moveTo(x,y)});m.stroke()}}
 const GEARS=[0,480,950,1450,2000,2800];
 function txt(s,x,y,c,size){ctx.font=(size||16)+'px "Press Start 2P"';ctx.fillStyle=c;ctx.fillText(s,x,y)}
 function hud(){
@@ -558,7 +618,7 @@ function hud(){
   const px=mx+(me.x+24000)/MS,py=my+136-(me.z+24000)/MS;ctx.fillStyle='#fff';ctx.beginPath();
   ctx.moveTo(px+Math.sin(me.h)*6,py-Math.cos(me.h)*6);ctx.lineTo(px+Math.sin(me.h+2.5)*5,py-Math.cos(me.h+2.5)*5);ctx.lineTo(px+Math.sin(me.h-2.5)*5,py-Math.cos(me.h-2.5)*5);ctx.fill();
   if(!started){ctx.fillStyle='#0b0718c8';ctx.fillRect(120,150,480,120);ctx.strokeStyle='#e0223a';ctx.strokeRect(121,151,478,118);ctx.textAlign='center';
-    txt('RED PURSUIT',360,172,'#ff4050',24);txt('STAGE 1: CAR AND ROAD',360,212,'#fff');txt('PRESS A KEY OR TAP',360,240,'#f08a4b');ctx.textAlign='left'}
+    txt('RED PURSUIT',360,172,'#ff4050',24);txt('STAGE 2: THE CITY',360,212,'#fff');txt('PRESS A KEY OR TAP',360,240,'#f08a4b');ctx.textAlign='left'}
   else if(noteT>0){ctx.textAlign='center';txt(note,362,62,'#000');txt(note,360,60,'#ffd27a');ctx.textAlign='left'}
 }
 
@@ -602,7 +662,7 @@ try{pace.checked=localStorage.getItem('rp-pace')=='1'}catch(e){}
 pace.addEventListener('change',()=>{try{localStorage.setItem('rp-pace',pace.checked?'1':'0')}catch(e){}});
 
 // ------------------------------------------------------------ the map editor: a view from above, drawn at the screen's full size
-const ed={on:false,cx:0,cz:0,s:560/49152,sel:null,drag:null,join:false,undo:[],msg:'',size:0};
+const ed={on:false,cx:0,cz:0,s:560/49152,sel:null,drag:null,join:false,paint:-1,undo:[],msg:'',size:0};
 const $=id=>document.getElementById(id);
 const e2s=(x,z)=>[360+(x-ed.cx)*ed.s,288-(z-ed.cz)*ed.s];
 const s2e=(sx,sy)=>({x:clamp(Math.round(ed.cx+(sx-360)/ed.s),-EDGE,EDGE),z:clamp(Math.round(ed.cz-(sy-288)/ed.s),-EDGE,EDGE)});
@@ -611,7 +671,7 @@ const landCv=document.createElement('canvas');landCv.width=landCv.height=96;
   for(let j=0;j<96;j++)for(let i=0;i<96;i++){const h=H0(ORG+(i+.5)*512,-ORG-(j+.5)*512),t=clamp((Math.floor(h/100)*100+800)/1600,0,1);
     d[j*96+i]=u32(lo.map((v,k)=>Math.round(v+(hi[k]-v)*t)))}
   g.putImageData(im,0,0)}
-const store=()=>{try{localStorage.setItem('rp-world',JSON.stringify(src))}catch(e){}};
+const store=()=>{try{localStorage.setItem('rp-map2',JSON.stringify(src))}catch(e){}};
 function changed(full){if(full){build();try{ed.size=packWorld().bytes.length}catch(e){ed.size=0}store()}else buildRoads();syncTools()}
 const snapshot=()=>{ed.undo.push(JSON.stringify(src));if(ed.undo.length>60)ed.undo.shift()};
 function undo(){const s=ed.undo.pop();if(!s)return;src=JSON.parse(s);ed.sel=null;ed.join=false;changed(true)}
@@ -663,11 +723,12 @@ function undoQuiet(){src=JSON.parse(ed.undo.pop());changed(true)}
 let msgT=0;function say2(s){ed.msg=s;msgT=performance.now()+2500;syncTools()}
 function driveFrom(){const p=ed.sel&&posOf(ed.sel)||(ed.sel&&ed.sel.t=='r'?roads[ed.sel.r].pts[roads[ed.sel.r].pts.length>>1]:{x:ed.cx,z:ed.cz});
   me.x=p.x;me.z=p.z;setEdit(false);reset()}
-function setEdit(on){ed.on=on;ed.join=false;ed.drag=null;for(const k in K)K[k]=false;if(!on){ed.sel=null}else{ed.cx=0;ed.cz=0;ed.s=560/49152}
+function setEdit(on){ed.on=on;ed.join=false;ed.paint=-1;ed.drag=null;for(const k in K)K[k]=false;if(!on){ed.sel=null}else{ed.cx=0;ed.cz=0;ed.s=560/49152}
   document.body.classList.toggle('editing',on);syncTools()}
 function syncTools(){
   const s=ed.sel,r=s&&s.t=='r'?src.roads[s.r]:null;
   $('bEdit').textContent=ed.on?'Back to driving':'Edit the map';
+  $('bCity').setAttribute('aria-pressed',ed.paint==1);$('bCountry').setAttribute('aria-pressed',ed.paint==0);
   $('bJoin').disabled=!s||s.t=='r'||ed.join;$('bDel').disabled=!s;$('bUndo').disabled=!ed.undo.length;
   $('iName').disabled=$('iLanes').disabled=!r;if(r){if(document.activeElement!=$('iName'))$('iName').value=r.name;$('iLanes').value=r.lanes}else $('iName').value='';
   const np=roads.reduce((n,q)=>n+q.pts.length,0);
@@ -677,6 +738,8 @@ function drawEditor(){
   ctx.fillStyle='#0c1712';ctx.fillRect(0,0,720,576);
   const[x0,y0]=e2s(ORG,-ORG),sz=NG*T*ed.s;ctx.imageSmoothingEnabled=false;ctx.drawImage(landCv,x0,y0,sz,sz);
   ctx.strokeStyle='#ffffff30';ctx.lineWidth=1;ctx.strokeRect(x0+.5,y0+.5,sz,sz);
+  {const cw=T*ed.s;ctx.fillStyle='#8a88a888';for(let j=0;j<NG;j++)for(let i=0;i<NG;i++)if(zoneOf(i,j)){const[a,b]=e2s(ORG+i*T,ORG+(j+1)*T);ctx.fillRect(a,b,cw+.5,cw+.5)}
+    if(!ed.drag||ed.drag.t!='paint'){ctx.fillStyle='#23202e';for(const c of cells)for(const o of c.things)if(o.t=='b'){ctx.beginPath();o.c.forEach((v,i)=>{const[a,b]=e2s(v[0],v[1]);i?ctx.lineTo(a,b):ctx.moveTo(a,b)});ctx.fill()}}}
   ctx.lineJoin=ctx.lineCap='round';
   const path=r=>{ctx.beginPath();r.pts.forEach((p,i)=>{const[x,y]=e2s(p.x,p.z);i?ctx.lineTo(x,y):ctx.moveTo(x,y)})};
   const sel=ed.sel,selR=sel&&sel.t=='r'?sel.r:sel&&sel.t=='v'?sel.r:-1;
@@ -692,21 +755,25 @@ function drawEditor(){
     ctx.beginPath();ctx.arc(x,y,7,0,7);ctx.fillStyle=nodeUse[i]?'#e0223a':'#0c0718';ctx.fill();ctx.lineWidth=on?3:2;ctx.strokeStyle=on?'#ffd27a':'#fff';ctx.stroke()});
   {const[x,y]=e2s(me.x,me.z);ctx.fillStyle='#fff';ctx.strokeStyle='#0c0718';ctx.lineWidth=1.5;ctx.beginPath();
     ctx.moveTo(x+Math.sin(me.h)*10,y-Math.cos(me.h)*10);ctx.lineTo(x+Math.sin(me.h+2.5)*8,y-Math.cos(me.h+2.5)*8);ctx.lineTo(x+Math.sin(me.h-2.5)*8,y-Math.cos(me.h-2.5)*8);ctx.closePath();ctx.fill();ctx.stroke()}
-  const tip=performance.now()<msgT?ed.msg:ed.join?'Click where the new road should end: a point, a road or open land':
+  const tip=performance.now()<msgT?ed.msg:ed.paint>=0?'Drag over the map to paint '+(ed.paint?'city':'country')+'. Press the button again to stop.':ed.join?'Click where the new road should end: a point, a road or open land':
     'Drag a point to move it. Double-click a road for a new point, or open land for a new junction.';
-  ctx.fillStyle='#0c0718d8';ctx.fillRect(0,0,720,30);ctx.font='500 14px Barlow,sans-serif';ctx.fillStyle=ed.join||performance.now()<msgT?'#ffd27a':'#eee8f6';ctx.fillText(tip,360,20);ctx.textAlign='left';
+  ctx.fillStyle='#0c0718d8';ctx.fillRect(0,0,720,30);ctx.font='500 14px Barlow,sans-serif';ctx.fillStyle=ed.join||ed.paint>=0||performance.now()<msgT?'#ffd27a':'#eee8f6';ctx.fillText(tip,360,20);ctx.textAlign='left';
 }
 const cvPos=e=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left)*720/b.width,(e.clientY-b.top)*576/b.height]};
 cv.addEventListener('pointerdown',e=>{if(!ed.on)return;const[sx,sy]=cvPos(e);
+  if(ed.paint>=0){snapshot();ed.drag={t:'paint',n:0};paintAt(sx,sy);try{cv.setPointerCapture(e.pointerId)}catch(x){}return}
   if(ed.join){endJoin(sx,sy);return}
   const p=pick(sx,sy);ed.sel=p&&{...p};
   ed.drag=p&&p.t!='r'?{t:'pt',moved:false}:!p?{t:'pan',sx,sy,cx:ed.cx,cz:ed.cz}:null;
   try{cv.setPointerCapture(e.pointerId)}catch(x){}syncTools()});
 cv.addEventListener('pointermove',e=>{if(!ed.on||!ed.drag)return;const[sx,sy]=cvPos(e),d=ed.drag;
+  if(d.t=='paint'){paintAt(sx,sy);return}
   if(d.t=='pan'){ed.cx=d.cx-(sx-d.sx)/ed.s;ed.cz=d.cz+(sy-d.sy)/ed.s;return}
   if(!d.moved){snapshot();d.moved=true}
   Object.assign(posOf(ed.sel),s2e(sx,sy));changed(false)});
-const endDrag=()=>{const d=ed.drag;ed.drag=null;if(d&&d.t=='pt'&&d.moved)changed(true)};
+const endDrag=()=>{const d=ed.drag;ed.drag=null;if(d&&d.t=='pt'&&d.moved)changed(true);if(d&&d.t=='paint'){if(d.n)changed(true);else ed.undo.pop()}};
+function paintAt(sx,sy){const x=ed.cx+(sx-360)/ed.s,z=ed.cz-(sy-288)/ed.s;if(setZone(Math.floor((x-ORG)/T),Math.floor((z-ORG)/T),ed.paint))ed.drag.n++}
+const setPaint=v=>{ed.paint=ed.paint==v?-1:v;ed.join=false;ed.sel=null;syncTools()};
 cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
 cv.addEventListener('dblclick',e=>{if(!ed.on||ed.join)return;const[sx,sy]=cvPos(e),p=pick(sx,sy);
   if(p&&p.t=='r'){if(src.roads[p.r].via.length>=60)return say2('That road has all the points it can take');snapshot();src.roads[p.r].via.splice(p.c,0,s2e(sx,sy));ed.sel={t:'v',r:p.r,i:p.c};changed(true)}
@@ -714,7 +781,7 @@ cv.addEventListener('dblclick',e=>{if(!ed.on||ed.join)return;const[sx,sy]=cvPos(
 cv.addEventListener('wheel',e=>{if(!ed.on)return;e.preventDefault();const[sx,sy]=cvPos(e),wx=ed.cx+(sx-360)/ed.s,wz=ed.cz-(sy-288)/ed.s;
   ed.s=clamp(ed.s*(e.deltaY<0?1.2:1/1.2),0.008,0.2);ed.cx=wx-(sx-360)/ed.s;ed.cz=wz+(sy-288)/ed.s},{passive:false});
 document.querySelector('.tools').addEventListener('click',e=>{if(e.target.tagName=='BUTTON')cv.focus()});
-$('bEdit').onclick=()=>setEdit(!ed.on);$('bJoin').onclick=startJoin;$('bDel').onclick=del;$('bUndo').onclick=undo;$('bDrive').onclick=driveFrom;
+$('bEdit').onclick=()=>setEdit(!ed.on);$('bCity').onclick=()=>setPaint(1);$('bCountry').onclick=()=>setPaint(0);$('bJoin').onclick=startJoin;$('bDel').onclick=del;$('bUndo').onclick=undo;$('bDrive').onclick=driveFrom;
 $('iName').oninput=e=>{const s=ed.sel;if(s&&s.t=='r'){src.roads[s.r].name=e.target.value.slice(0,20);roads[s.r].name=src.roads[s.r].name}};
 $('iName').onfocus=()=>{if(ed.sel&&ed.sel.t=='r')snapshot()};$('iName').onchange=()=>changed(true);
 $('iLanes').onchange=e=>{const s=ed.sel;if(s&&s.t=='r'){snapshot();src.roads[s.r].lanes=+e.target.value;changed(true)}};
@@ -736,9 +803,9 @@ $('fLoad').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
 $('bNew').onclick=()=>{snapshot();src=defaultWorld();ed.sel=null;changed(true);if(!ed.on)reset()};
 
 // ------------------------------------------------------------ the main loop
-try{src=checkWorld(JSON.parse(localStorage.getItem('rp-world')))}catch(e){src=defaultWorld()}
+try{src=checkWorld(JSON.parse(localStorage.getItem('rp-map2')))}catch(e){src=defaultWorld()}
 build();try{ed.size=packWorld().bytes.length}catch(e){}
-{const r=roads.find(q=>q.four)||roads[0];if(r)place(r.pts[0],r,0)}
+{const r=roads.find(q=>q.lanes==3)||roads.find(q=>q.four)||roads[0];if(r)place(r.pts[0],r,0)}
 syncTools();
 let last=performance.now(),acc=0;
 function frame(now){
