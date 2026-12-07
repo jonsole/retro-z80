@@ -70,7 +70,7 @@ The editor always builds from the source. The Z80 only sees the built file.
 8. **Country.** Trees are scattered over country cells, clear of roads. Marker posts stand both sides of a country road at every third point.
 9. **City.** Along a road, at every other point that lies in a city cell:
    - A street lamp at the kerb, on alternate sides.
-   - A building each side, square to the road, set back behind the pavement: 340–430 units of frontage, 300–560 deep, 520–3,200 high (most are low; a few are towers). A building is left out if it would touch a road, a pavement, a junction or another building, or if its centre is not in a city cell.
+   - A building each side, square to the road, with its front on the back edge of the pavement (clear of the pavement's edge at the points either side, so no pavement is drawn over the wall). Its front corners stand at the pavement's height, its back corners on the land: 340–430 units of frontage, 300–560 deep, 520–3,200 high (most are low; a few are towers). A building is left out if it would touch a road, a pavement, a junction or another building, or if its centre is not in a city cell.
 
 ## 4. The built file (`world.bin`)
 
@@ -207,6 +207,7 @@ The first map (14 junctions, 22 roads, 962 points, with its trees, posts, lamps 
 4. **How the Z80 pages the file** through its MMU is not settled; no record crosses a page badly if tables are paged one at a time, but this is untested.
 5. **Junction markings.** Road markings stop at the mouths. Give-way lines and traffic lights wait for the traffic stage. Two roads that meet at a sharp angle give a long, pointed patch.
 7. **Is the car on a junction?** The prototype tests the outline as a polygon. The Z80 may test the fan triangles, or the radius alone.
+10. **A building's corner heights are not in the file.** The Z80 must work them out as the build does (front from the road, back from the land), or the file must carry them.
 8. **Buildings are placed by rule, not by hand.** The user cannot yet place, remove or size one building. Blocks are one building deep; the middle of a block is empty.
 9. **A building is seen only within the view distance** (nine cells). A far skyline for the city, on the scrolled layer, is not done.
 6. **Width along a road is fixed.** A road that widens needs a node where it changes.
