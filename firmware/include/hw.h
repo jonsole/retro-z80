@@ -224,16 +224,6 @@
 #define SDDATA                       0x5Bu       /* RW,F, spec 11/3 */
 #define SDDATA_N                     0x1u
 #define SDDATA_P                     0x5B00u
-#define SDCOUNT                      0x5Du       /* RW,CAP, spec 11/5.2 */
-#define SDCOUNT_N                    0x2u
-#define SDCOUNT_P                    0x5D00u
-#define SDCOUNT0                     0x5Du
-#define SDCOUNT0_P                   0x5D00u
-#define SDCOUNT1                     0x5Eu
-#define SDCOUNT1_P                   0x5E00u
-#define SDCOUNT_COUNT_B              0x0u
-#define SDCOUNT_COUNT_W              0x10u
-#define SDCOUNT_COUNT_M              0xFFFFu
 #define KBCON                        0x60u       /* RW, spec 12/6 */
 #define KBCON_N                      0x1u
 #define KBCON_P                      0x6000u

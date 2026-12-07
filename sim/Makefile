@@ -98,8 +98,8 @@ VL_FLAGS  := --binary -Wall -Wno-fatal $(VL_OPT)
 ROOT  := ..
 BUILD := build
 
-.PHONY: all smoke vsmoke hello hello2mb mon link dis systest intc serial inttest nmitest dbg speeds failshow vtest boing cop coppal dmx dmxint dmxspeed dtest rastest atest lint zexhello zexdoc zexall zexsyshello zexsys clean
-all: smoke vsmoke hello hello2mb mon link dis systest intc serial inttest nmitest dbg speeds cop coppal dmx dmxint dtest rastest atest zexhello zexsyshello
+.PHONY: all smoke vsmoke hello hello2mb mon link dis systest intc serial sd inttest nmitest dbg speeds failshow vtest boing cop coppal dmx dmxint dmxspeed dtest rastest atest lint zexhello zexdoc zexall zexsyshello zexsys clean
+all: smoke vsmoke hello hello2mb mon link dis systest intc serial sd inttest nmitest dbg speeds cop coppal dmx dmxint dtest rastest atest zexhello zexsyshello
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -136,7 +136,7 @@ HW_RTL    := $(HW)/rtl
 TV80      := $(ROOT)/fpga/third_party/tv80
 INC       := $(ROOT)/firmware/include
 TV80_CORE := $(addprefix $(TV80)/,tv80_core.v tv80_alu.v tv80_mcode.v tv80_reg.v)
-SYS_RTL   := $(addprefix $(RTL)/,z80_cpu.v cpu_cen.v bus_if.v dbgunit.v mmu.v intpages.v bootrom.v serial.v sysregs.v intc.v bpldma.v sprites.v video.v copper.v dmx.v geom.v retroz80.v timers.v ps2kb.v ps2map.v keys.v joy.v audio.v) \
+SYS_RTL   := $(addprefix $(RTL)/,z80_cpu.v cpu_cen.v bus_if.v dbgunit.v mmu.v intpages.v bootrom.v serial.v sysregs.v intc.v bpldma.v sprites.v video.v copper.v dmx.v geom.v retroz80.v timers.v ps2kb.v ps2map.v keys.v joy.v audio.v sdcard.v) \
              $(filter-out $(HW_RTL)/geom.v,$(wildcard $(HW_RTL)/*.v))
 # (retro-hw's geom.v is left out until it replaces ours: issue #108)
 SYS_SIM   := $(HW)/platform/sim/oddr.v $(addprefix $(HW)/sim/,sram_model.v ft232h_model.v ps2_model.v) tb.v
@@ -180,6 +180,14 @@ hello2mb: $(BUILD)/tb2mb.vvp $(BUILD)/boot.hex
 systest: $(BUILD)/tb.vvp $(BUILD)/systest.hex $(BUILD)/boot.hex
 	cd $(BUILD) && $(VVP) -n tb.vvp +rom=systest.hex +dma | tee systest.log
 	@grep -q "^TEST PASSED" $(BUILD)/systest.log
+
+# The SD card unit on its own (spec 11, #25), against a mode 0 device
+$(BUILD)/tb_sd.vvp: sd/tb_sd.v $(RTL)/sdcard.v $(HW_RTL)/spi_byte.v $(RTL)/regmap.vh | $(BUILD)
+	$(IVERILOG) -g2005 -Wall -Wno-timescale -I $(RTL) -s tb_sd -o $@ sd/tb_sd.v $(RTL)/sdcard.v $(HW_RTL)/spi_byte.v
+
+sd: $(BUILD)/tb_sd.vvp
+	cd $(BUILD) && $(VVP) -n tb_sd.vvp | tee sd.log
+	@grep -q "^TEST PASSED" $(BUILD)/sd.log
 
 # The interrupt controller on its own (ticket #16)
 $(BUILD)/tb_intc.vvp: intc/tb_intc.v $(RTL)/intc.v $(RTL)/regmap.vh | $(BUILD)

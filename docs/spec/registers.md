@@ -92,7 +92,6 @@ The sprite sequencer (spec 17, a retro-z80 extra) reads its list from SRAM and w
    | RASDESC | 3 | Custom `0x1A0` | 19, 7 |
    | TIME | 4 | Register `0x20` | 9, 3 |
    | TMRn_COUNT | 2 | Register `0x2D` + n × 8 | 9, 4.1 |
-   | SDCOUNT | 2 | Register `0x5D` | 11, 5.2 |
 
 5. **Status bits.** Sticky flags (W1C) are cleared by writing 1 to them; writing 0 leaves them alone. Live bits in the same register ignore writes. A program clears exactly what it saw by writing back the value it read.
 6. **Reserved bits** read 0 and should be written 0.
@@ -141,7 +140,6 @@ Each spec declares where a register departs from the rules above. The first thre
 | MMUn_1 (registers `0x81` + 2n) | Committing a read page also sets the window's write page (the first row) | One write changes a window | 2, 9.2 |
 | SPRxCTL | A write starts the sprite: its FIFO empties, and its first line is the next line inside its window, at SPRxPT. Writes to SPRxPT, SPRxH, SPRxV and SPRxSTEP act on a running sprite from the next line; write them first, then CTL. The vertical blank stops every sprite; nothing restarts at the frame start | CTL is one byte, so a start never sees a half-written register (design plan, branch 11) | 5, 4.2 |
 | TMRn_COUNT | Each byte written sets that byte of the count at once; RELOAD is used only at the next underflow. Stop the timer before writing its count | retro68k's timers | 9, 4.1 |
-| SDCOUNT (registers `0x5D`–`0x5E`) | A write to SDCOUNT1 starts a run of reads for DMA port 0: a start trigger, not a latch. Write SDCOUNT0 first. No use since the DMA engine's port jobs went (spec 11, SD9) | retro68k's version-1 SDCOUNT | 11, 5.2 |
 | BGCOLOR (custom `0x004`–`0x006`) | A write to port `0xFE` sets all three bytes at once and shows at once, mid-line, after the clock crossing (10–60 ns); the CPU's colour assembly buffer is kept. BGCOLOR written as a register shows from the start of a line's picture | Spectrum border | 4, 7.2 |
 | **Writes refused or limited** | | | |
 | Blitter job registers and BLTDESC (custom `0x140`–`0x162`) | Writes are ignored while BLTSTAT.BUSY | retro68k's rule | 14, 8 |
@@ -238,7 +236,8 @@ Page `0x00`. The same registers are at register page offset = register number. T
 | `0x1F` | Kempston joystick (Spectrum extra; also low-byte-only port `0x1F`) | 12 |
 | `0x20`–`0x4F` | Time counter, timers and watchdog | 9 |
 | `0x50`–`0x57`, `0x5C` | USB serial | 10 |
-| `0x58`–`0x5B`, `0x5D`–`0x5F` | SD card | 11 |
+| `0x58`–`0x5B` | SD card | 11 |
+| `0x5D`–`0x5F` | Free (SDCOUNT was here until #25) | |
 | `0x60`–`0x6F` | PS/2 keyboard, joysticks, KEYCON | 12 |
 | `0x70`–`0x7B` | System: identification, reset, buttons, CPU speed, I2C | 7 |
 | `0x7C`–`0x7F` | Free (the NMI monitor registers moved to page `0x01`, section 4.13) | |
@@ -315,7 +314,7 @@ Timer n (0–3) at register `0x28` + n × 8:
 | `0x57` | `0x5700` | SERIRQEN | 1 | RW | Enables, as SERIRQ | 10, 5.4 |
 | `0x5C` | `0x5C00` | SERDROP | 1 | R (F) | Bytes dropped by TXDROP; reading clears | 10, 7 |
 
-### 4.7 SD card (`0x58`–`0x5B`, `0x5D`–`0x5F`)
+### 4.7 SD card (`0x58`–`0x5B`)
 
 | Register | Port | Name | Width | Access | Meaning | Spec |
 |----------|------|------|-------|--------|---------|------|
@@ -323,8 +322,7 @@ Timer n (0–3) at register `0x28` + n × 8:
 | `0x5A` | `0x5A00` | SDSTAT | 1 | R | BUSY | 11, 6 |
 | `0x5B` | `0x5B00`, and `0x5B` with any high byte | SDDATA | 1 | RW (F) | SPI byte exchange | 11, 3 |
 | `0x5C` | | | | | SERDROP (section 4.6) | 10 |
-| `0x5D`–`0x5E` | `0x5D00`–`0x5E00` | SDCOUNT (SDCOUNT0, SDCOUNT1) | 2 | RW, CAP | Bytes to read for version 1's DMA port 0 (no use now, spec 11, SD9); a write to SDCOUNT1 starts the run | 11, 5.2 |
-| `0x5F` | | – | | | Reserved | |
+| `0x5D`–`0x5F` | | – | | | Free: read `0xFF`, writes ignored | |
 
 ### 4.8 Keyboard and joysticks (`0x60`–`0x6F`)
 
@@ -769,7 +767,7 @@ GitHub runs `python3 tools/regmap.py --verify` on every push, which fails if thi
 3. **Reset values:** every register reads its spec's reset value after reset.
 4. **Multi-byte writes:** for each multi-byte register except the MMU pages and the colours, each byte takes effect when it is written, in any order, and reads back at once; `LD (nn),HL`, `PUSH`, `LDDR` and unrolled `OUTI`s give the same value; a copper write between the CPU's bytes lands in bus order, and the last write to each byte wins. **MMU pages:** byte 0 alone changes nothing; byte 1 commits with the held byte 0, or the current one. **Colours:** blue and green alone change nothing; red writes the colour whole, through PALDAT, the register page and BGCOLOR, with one buffer per master, so a copper colour between the CPU's blue and red does not mix with it.
 5. **Captures:** for each register of rule 4, the value read low byte first while the register changes is always a value it really had, through ports and with `LD HL,(nn)`; higher bytes of the tagged register return the capture however late; higher bytes of another register read live; reading another capturing register's low byte replaces the capture; an interrupt handler that reads a counter between a program's bytes replaces the program's capture, as rule 4 says; SERSTAT0 and SERSTAT1 read live.
-6. **Exceptions:** each row of section 3.1 behaves as its spec says: set/clear bytes, SPRDMA1 acting on SPRDMA0, PALDAT stepping and its byte order reset by either PALIDX byte, data ports taking exactly one byte through a port and through the register page, a port `0xFE` border write showing mid-line while a BGCOLOR write waits for the next line's picture, MMU0_1 to MMU7_1 setting the write page, a sprite started by a CTL write only and stopped by the vertical blank, SDCOUNT1 starting a run, locks, busy writes ignored.
+6. **Exceptions:** each row of section 3.1 behaves as its spec says: set/clear bytes, SPRDMA1 acting on SPRDMA0, PALDAT stepping and its byte order reset by either PALIDX byte, data ports taking exactly one byte through a port and through the register page, a port `0xFE` border write showing mid-line while a BGCOLOR write waits for the next line's picture, MMU0_1 to MMU7_1 setting the write page, a sprite started by a CTL write only and stopped by the vertical blank, locks, busy writes ignored.
 7. **Register bus:** a copper write in the same clock as a CPU strobe goes first and the CPU's access still completes in time; a sprite sequencer write waits for both and never delays them; with all three busy, no access is lost.
 8. **Copper reach:** MOVE reaches `0x000`–`0x0EF`, MOVR `0x000`–`0x0FF` (writes to `0x0F0`–`0x0FF` ignored), MOVEF `0x000`–`0x3FF`; nothing the copper does reaches the system page.
 9. **Blitter and rasteriser reach:** a job of either with addresses at `0x7F0000`–`0x7FFFFF` writes SRAM (wrapping, spec 14, section 4; spec 19, section 3.2), never a register, a palette or the boot ROM.

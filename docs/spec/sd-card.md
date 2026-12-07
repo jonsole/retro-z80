@@ -4,13 +4,13 @@ Status: **draft**
 
 The SD card is the computer's storage. The KS3's SD slot is wired for **SPI mode** only. This is retro68k's version-1 controller (its spec 15): a plain **SPI byte master**. Software writes a byte, the controller clocks it out while clocking a byte in, and software reads the result. Software does everything else: the card start-up, commands and their CRCs, data tokens, busy waiting and the file system (FAT). Bulk data goes through the Z80's `INIR` and `OTIR`. (Version 1's DMA engine was to read and write the card as its port 0; that went with the engine, as in retro68k: spec 14, open point D4.) The controller has no interrupt; software polls it.
 
-The registers use retro68k's names and bit positions (SDCON with EN, CS0, CS1 and CLKDIV; SDDATA; SDCOUNT), cut to bytes. They are registers `0x58`–`0x5B` and `0x5D`–`0x5E` of page `0x00`, the system block (spec 3): SDCON is port `0x5800`. SDDATA is also the low-byte-only port `0x5B`, so `INIR` and `OTIR` work on it.
+The registers use retro68k's names and bit positions (SDCON with EN, CS0, CS1 and CLKDIV; SDDATA), cut to bytes. They are registers `0x58`–`0x5B` of page `0x00`, the system block (spec 3): SDCON is port `0x5800`. SDDATA is also the low-byte-only port `0x5B`, so `INIR` and `OTIR` work on it.
 
 ## 1. Summary
 
 | Item | Value |
 |------|-------|
-| Slot | The KS3's SD slot: `sd_sclk`, `sd_mosi`, `sd_miso`, `sd_cs0` (the slot), `sd_cs1` (wired and driven, use unknown) |
+| Slots | `sd_sclk`, `sd_mosi`, `sd_miso`, and a select for each slot: on the KS3, `sd_cs1` is the internal slot, where its card normally is, and `sd_cs0` the outer one; the KS2 has one slot, on `sd_cs0` (open point SD4) |
 | Cards | SD, SDHC and SDXC at 3.3 V, in SPI mode |
 | SPI | Mode 0 (clock idles low, data sampled on the rising edge), most significant bit first |
 | SPI clock | 100 MHz ÷ (2 × CLKDIV): 400 kHz for start-up (CLKDIV = 125), 25 MHz for data (CLKDIV = 2), as retro68k |
@@ -19,7 +19,7 @@ The registers use retro68k's names and bit positions (SDCON with EN, CS0, CS1 an
 | Block writes | `OTIR` on port `0x5B` |
 | Interrupt | None; source SD is not used in version 1 (spec 8), as in retro68k version 1 |
 | Card detect | None on the KS3 (section 7) |
-| Registers | Page `0x00`, registers `0x58`–`0x5B`, `0x5D`–`0x5E` (ports `0x5800`–`0x5B00`, `0x5D00`–`0x5E00`); SDDATA also on port `0x5B` with any high byte. `0x5C` is the serial port's SERDROP (spec 10); `0x5F` is reserved |
+| Registers | Page `0x00`, registers `0x58`–`0x5B` (ports `0x5800`–`0x5B00`); SDDATA also on port `0x5B` with any high byte. `0x5C` is the serial port's SERDROP (spec 10); `0x5D`–`0x5F` are free |
 | Memory cycles | None |
 
 ## 2. Comparison with retro68k
@@ -31,9 +31,8 @@ The registers use retro68k's names and bit positions (SDCON with EN, CS0, CS1 an
 | — | SDCON.AUTO (bit 7): a read of SDDATA starts the next `0xFF` exchange | Lets `INIR` read a block (section 4). retro-z80 only, placed in the top bit to keep retro68k's low bits free |
 | SDDATA: BYTE (7–0), BUSY (8) on reads | SDDATA is the byte only; BUSY is in SDSTAT (register `0x5A`, bit 0) | Z80: no bit 8 |
 | SDDATA at a normal address | SDDATA is also **port `0x5B` whatever the high byte** | So `INIR` / `OTIR`, which put the count B on A15–A8, reach it |
-| SDCOUNT: 16 bits | Two bytes, SDCOUNT0–1 (registers `0x5D`–`0x5E`), each written directly; a write to the high byte starts the run | Narrowed; `0x5C` was already SERDROP's |
 | SCLK = 100 MHz ÷ (2 × CLKDIV); CLKDIV 0 and 1 count as 2 | The same | Same system clock |
-| DMA engine port 0 (version 1) | Gone in both, with the DMA engine (spec 14, D4). retro68k also dropped SDCOUNT; here it is still in the register map (open point SD9) | The blitter reaches SRAM only |
+| DMA engine port 0 and SDCOUNT (version 1) | Gone in both, with the DMA engine (spec 14, D4) | The blitter reaches SRAM only |
 | Source SD (16): unused in version 1 | Source SD reserved (spec 8 numbers it) | As retro68k |
 
 ## 3. How an exchange works
@@ -112,11 +111,9 @@ SDHC: the argument is the block number.
 
 The first read after setting AUTO returns the byte of the last exchange (the token) and starts the exchange for data byte 0; each `INIR` read then returns one data byte and starts the next. SDDATA is port `0x5B` whatever the high byte holds, so the falling count in B does not matter, and `IN A,(0x5B)` and `OUT (0x5B),A` reach it directly.
 
-### 5.2 SDCOUNT (no use now)
+### 5.2 SDCOUNT (removed)
 
-Version 1 read a block with a DMA engine job from port 0, paced by SDCOUNT. The DMA engine and its port jobs are gone (spec 14), and nothing takes SDCOUNT's bytes now; retro68k removed SDCOUNT with its port jobs. It stays in the register map until that is decided (open point SD9). As it was specified:
-
-**SDCOUNT** gave the controller a run of bytes to read for the DMA engine: writing N (1–65535) starts it. Its bytes are written directly, and a write to SDCOUNT1 is the start trigger, as a strobe is: write SDCOUNT0 first, then SDCOUNT1, even when the high byte does not change. `LD (nn),HL` through the register page does both in that order. A write to SDCOUNT0 alone changes the count but starts nothing; while a run goes it changes the bytes still to read. The controller clocked in byte after byte, sending `0xFF`, and handed each to DMA port 0, until N bytes had been read. Reading SDCOUNT gives the bytes still to read (reading SDCOUNT0 captures both bytes, spec 3).
+Version 1's SDCOUNT paced a DMA engine job from port 0. The port jobs went with the DMA engine (spec 14), and SDCOUNT was removed from the register map with #25, as retro68k did (open point SD9). Block reads use `INIR` with AUTO (section 5.1).
 
 ### 5.3 Writing a block
 
@@ -146,12 +143,10 @@ System block registers, page `0x00` (spec 3): port = (register << 8) | `0x00`; r
 | `0x5A` | `0x5A00` | SDSTAT | R | BUSY (0) | `0x00` | An exchange is running. Bits 7–1 read 0 |
 | `0x5B` | `0x5B00`, and `0x5B` with any high byte | SDDATA | RW | 7–0 | `0xFF` | Write: send this byte (starts an exchange; ignored while BUSY). Read: the byte received by the last exchange; with AUTO = 1 the read also starts an exchange sending `0xFF` |
 | `0x5C` | `0x5C00` | SERDROP | | | | The serial port's (spec 10) |
-| `0x5D` | `0x5D00` | SDCOUNT0 | RW | COUNT (7–0) | `0x00` | Version 1's bytes to read for DMA port 0, low byte, written directly; no use now (section 5.2, SD9). Reading captures both bytes |
-| `0x5E` | `0x5E00` | SDCOUNT1 | RW | COUNT (15–8) | `0x00` | High byte; writing it sets bits 15–8 and starts the run (section 5.2). Reads the captured value |
-| `0x5F` | `0x5F00` | – | – | – | – | Reserved: reads `0xFF`, writes ignored |
+| `0x5D`–`0x5F` | | – | – | – | – | Free: read `0xFF`, writes ignored |
 
 - SDDATA is a register where reading can have an effect (with AUTO set), through a port or through the register page (spec 3).
-- **After reset:** controller off, both selects released, AUTO off, CLKDIV = 125, no exchange or run going, SDDATA reads `0xFF`.
+- **After reset:** controller off, both selects released, AUTO off, CLKDIV = 125, no exchange going, SDDATA reads `0xFF`.
 
 ## 7. No card detect
 
@@ -161,10 +156,12 @@ As on retro68k (its spec 15, section 5): the KS3 has no card-detect switch, and 
 
 | Item | Resource |
 |------|----------|
-| Shift register, bit counter, clock divider, SDCOUNT, registers | Estimate 80–120 LUTs (as retro68k) |
+| Shift register, bit counter, clock divider, registers | Estimate 80–120 LUTs (as retro68k); retro-hw's `spi_byte` is 29 LUTs and 40 flip-flops on its own |
 | Block RAM, DSP | None |
-| Pins | 5: `sd_sclk` (M1), `sd_mosi` (M2), `sd_miso` (L1, pulled up), `sd_cs0` (N1), `sd_cs1` (K2), as in retro68k's KS3 build |
+| Pins | 5, the same on the KS2 and KS3 (the Next's pin files): `sd_sclk` (M1), `sd_mosi` (M2), `sd_miso` (L1, pulled up, as issue 4), `sd_cs0` (N1), `sd_cs1` (K2). SCLK and MOSI leave from the pads' flip-flops |
 | Request lines | None |
+
+**The shared core.** `fpga/rtl/sdcard.v` is retro-z80's register wrapper round retro-hw's `spi_byte` (its `docs/spec/spi_byte.md`, revision 1, locked), the byte master shared with retro68k: the core shifts the bytes; the wrapper keeps SDCON0, SDCON1, SDSTAT and SDDATA, the selects, and AUTO, which strobes the core's `go` with `0xFF` on a read of SDDATA (`go` is ignored while the core is busy or not enabled). Build option `SD` in `retroz80.v`, on by default.
 
 ## 9. Test plan
 
@@ -176,6 +173,11 @@ As on retro68k (its spec 15, section 5): the KS3 has no card-detect switch, and 
 - **Start-up:** the full sequence for SDSC and SDHC models; no card gives no answer to CMD0, not a hang.
 - **Real cards:** several brands and sizes at 400 kHz, 12.5 MHz and 25 MHz; write and read back a test area; measure read speed by `INIR` at each CPU speed.
 
+**Results so far (#25, 6 December 2026).**
+- **The unit alone** (`make sd`, a mode 0 device model): the registers after reset, SDCON0's unused bits, a byte each way, BUSY, a write while BUSY ignored, AUTO's read-ahead (each read the last byte, then an `0xFF` exchange), AUTO clear starting nothing, both selects, EN = 0. Passes.
+- **The KS3, a real card in the internal slot** (`examples/sd/sdread.asm`, the boot ROM's driver `firmware/boot/sd.asm`): CS0 gets no answer, then CS1 starts the card (SDHC/SDXC) at 400 kHz, and block 0 reads by `INIR` with AUTO at 25 MHz, ending in `55 AA`.
+- **Found on the board:** a register in the pads after the core's SCLK and MOSI broke 25 MHz reads (the start token read `0x00`; 12.5 MHz worked). The core takes MISO as it raises its own SCLK, so a clock's delay to the SCLK pin takes 10 of the card's 20 ns. The pins now come straight from the core's registers, and MISO's register is in the input pad, as retro68k's build has it. Revision 2 of retro-hw's spi_byte spec was asked for (its section 5 suggested the pad registers).
+
 ## 10. Open points
 
 | # | Item |
@@ -183,9 +185,9 @@ As on retro68k (its spec 15, section 5): the KS3 has no card-detect switch, and 
 | SD1 | Is 25 MHz reliable on the KS3's wiring with all cards? Fall back to 12.5 MHz (CLKDIV = 4) if not (retro68k's SD1) |
 | SD2 | Deferred: high-speed cards (CMD6) could use a faster SPI clock (retro68k's SD2); needs a CLKDIV below 2 and a new timing rule for the Z80 |
 | SD3 | Closed: `sd_miso` is at L1 in retro68k's KS3 pin file |
-| SD4 | What `sd_cs1` is for on the board, and whether to support it beyond driving the pin (retro68k's SD3) |
+| SD4 | Closed (6 December 2026): on the KS3, `sd_cs1` is the internal slot, where its card normally is; a card there answers only on CS1 (retro68k's card read and retro-spectrum's decision 18). The boot ROM tries CS0, then CS1. The KS2 has one slot, on CS0 |
 | SD5 | Closed: no transmit buffer and no CPU wait (branch 11). At 25 MHz the Z80 cannot outrun an exchange (section 4) |
 | SD6 | Card power is always on, so a stuck card can only be reset with CMD0 (as in retro68k) |
 | SD7 | Closed: SDCON keeps retro68k's layout (branch 11): control bits in the low byte, CLKDIV in the high byte. Each byte acts when written (direct writes, design plan branch 11), so a control change is one write to SDCON0 |
 | SD8 | Closed: retro68k has written its version-1 byte master (EN, CS0, CS1, CLKDIV; SDDATA with BUSY; SDCOUNT for DMA port 0); this spec follows it. AUTO is the only addition, offered to retro68k only if it ever wants CPU block reads |
-| SD9 | SDCOUNT has no use since the DMA engine's port jobs went (10 November 2026, #103; spec 14, D4). retro68k removed it. Remove it here too (`fpga/regmap.def`, spec 3), or keep it for a FIFO mover? |
+| SD9 | Closed: **decided by the user, 6 December 2026:** SDCOUNT removed, as retro68k did. `0x5D`–`0x5F` are free |

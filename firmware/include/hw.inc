@@ -230,16 +230,6 @@ SDSTAT_BUSY_M                equ 0x1
 SDDATA                       equ 0x5B          ; RW,F, spec 11/3
 SDDATA_N                     equ 0x1
 SDDATA_P                     equ 0x5B00
-SDCOUNT                      equ 0x5D          ; RW,CAP, spec 11/5.2
-SDCOUNT_N                    equ 0x2
-SDCOUNT_P                    equ 0x5D00
-SDCOUNT0                     equ 0x5D
-SDCOUNT0_P                   equ 0x5D00
-SDCOUNT1                     equ 0x5E
-SDCOUNT1_P                   equ 0x5E00
-SDCOUNT_COUNT_B              equ 0x0
-SDCOUNT_COUNT_W              equ 0x10
-SDCOUNT_COUNT_M              equ 0xFFFF
 KBCON                        equ 0x60          ; RW, spec 12/6
 KBCON_N                      equ 0x1
 KBCON_P                      equ 0x6000

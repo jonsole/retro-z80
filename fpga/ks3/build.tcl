@@ -17,7 +17,7 @@ read_verilog [list \
     $root/fpga/third_party/tv80/tv80_mcode.v $root/fpga/third_party/tv80/tv80_reg.v \
     $rtl/z80_cpu.v $rtl/cpu_cen.v $rtl/bus_if.v $rtl/dbgunit.v $rtl/mmu.v $rtl/intpages.v \
     $rtl/bootrom.v $rtl/serial.v $rtl/sysregs.v $rtl/intc.v $rtl/bpldma.v $rtl/sprites.v $rtl/video.v $rtl/copper.v $rtl/dmx.v $rtl/geom.v $rtl/timers.v \
-    $rtl/ps2kb.v $rtl/ps2map.v $rtl/keys.v $rtl/joy.v $rtl/audio.v \
+    $rtl/ps2kb.v $rtl/ps2map.v $rtl/keys.v $rtl/joy.v $rtl/audio.v $rtl/sdcard.v \
     $rtl/retroz80.v $root/fpga/ks3/top_ks3.v \
     $rtl/platform/artix7/ks3_clocks.v $rtl/platform/artix7/vga_out.v $hw/platform/artix7/hdmi_out.v \
     $hw/platform/artix7/oddr.v ] [lsearch -all -inline -not [glob $hw/rtl/*.v] */geom.v]
