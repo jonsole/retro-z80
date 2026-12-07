@@ -21,11 +21,11 @@ Why a centre line and not polygons: handling (how far is the car from the middle
 
 | Quantity | Value |
 |---|---|
-| World unit | About 22.5 mm. A car is 88 units wide and about 204 long |
+| World unit | About 22.5 mm. A car is 70 units wide and about 163 long |
 | Axes | x east, z north, y up. All signed 16-bit |
 | Grid | 48 × 48 cells of 1,024 units; the map runs from −24,576 to +24,576 (about 1.1 km) |
-| Road half-width | 150 units (two lanes), 260 (four lanes) or 380 (six lanes) |
-| Verge and pavement | A country road has a 46-unit verge each side; a city road a 96-unit pavement |
+| Road half-width | 190 units (two lanes), 340 (four lanes) or 490 (six lanes) |
+| Verge and pavement | A country road has a 46-unit verge each side; a city road a 110-unit pavement |
 
 ## 3. Two forms of the map
 
@@ -61,6 +61,7 @@ The editor always builds from the source. The Z80 only sees the built file.
    - The corner between two neighbours is where the right edge of one meets the left edge of the next.
    - Each road is cut back to a mouth 70 units beyond the further of its two corners (at most 45% of the road's length). The mouth is square to the end's direction.
    - The outline runs clockwise: for each end its left mouth corner, its right mouth corner, then two points of a curve round the corner to the next end.
+   - In a city cell the mouths sit further back, at least 20 units beyond where the two roads' building lines meet (the building line is the back edge of the pavement), so a building can stand on the corner.
    - The patch is flat, at the node's height. Each mouth point takes that height.
    - A node with one road end gets a round patch. A node where one road passes through (two ends, same lanes) gets none; the roads meet at the node.
 4. **Height.** Each other point takes the height of the land formula at its place, then the heights are smoothed along the road (four passes of a 1-2-1 average, ends held).
@@ -72,13 +73,18 @@ The editor always builds from the source. The Z80 only sees the built file.
    - A street lamp at the kerb, on alternate sides.
    - Buildings stand in a row down each side, joined side by side. A building's front runs along the back edge of the pavement from one road point to another, one to three road pieces wide, so its corners are road points pushed sideways by the half-width plus the pavement. Every building is 300 units deep.
    - Each building has its own colour (never its neighbour's) and height (520–3,000 units above its lowest point; most are low, a few are towers). Its roof is level.
-   - A road piece gets no building on a side where the building would touch another road, its pavement or the buildings that could stand along it, a junction, the edge of the map, or a country cell. The piece next to a junction is left clear.
+   - A road piece gets no building on a side where the building would touch another road, its pavement or the buildings that could stand along it, a junction, the edge of the map, or a country cell. 
+10. **Corner buildings.** At a city junction, between each two neighbouring road ends:
+    - Where their building lines meet, a four-cornered building: from the first building in one road's row, along the building line to the meeting point, along the other road's building line to the first building in its row, and a fourth corner behind to make a parallelogram.
+    - Where the two roads run straight on past a side road, a building 300 units deep that bridges the gap between the two rows.
+    - A corner building is left out if any corner of it would lie on a road or pavement, in a country cell, or off the map.
+11. **Traffic signals.** A city junction of three or more road ends has signals. Each road end has a post on the pavement at its mouth, on the left of traffic coming in, and a stop line across the lanes coming in. Road ends are in two phases: at four ends, alternate ends share a phase; at three, the two most nearly opposite share one. A phase is 7 s green, 2 s amber, then red; the two phases are 10 s apart, so every light is red for 1 s between them. Junctions are out of step with each other by 3.7 s times the node number.
 
 ## 4. The built file (`world.bin`)
 
 Little-endian. Offsets are 24-bit, from the start of the file.
 
-### 4.1 Header (40 bytes)
+### 4.1 Header (44 bytes)
 
 | Offset | Size | Field |
 |---|---|---|
@@ -90,8 +96,8 @@ Little-endian. Offsets are 24-bit, from the start of the file.
 | 8 | 2 | Number of road points |
 | 10 | 1 | Number of names |
 | 11 | 1 | 0 |
-| 12 | 27 | Nine offsets: nodes, outline, roads, points, land, cells, lists, names, end of file |
-| 39 | 1 | 0 |
+| 12 | 30 | Ten offsets: nodes, outline, corners, roads, points, land, cells, lists, names, end of file |
+| 42 | 2 | 0 |
 
 ### 4.2 Node (20 bytes)
 
@@ -102,10 +108,10 @@ Little-endian. Offsets are 24-bit, from the start of the file.
 | 4 | 2 | y |
 | 6 | 1 | Radius that holds the whole tarmac patch, in units of 4 |
 | 7 | 1 | Number of road ends (1–4) |
-| 8 | 8 | Four road ends: road number, then 0 for the road's first point or 1 for its last. Road number 255: unused |
+| 8 | 8 | Four road ends: road number, then a byte: bit 0, 0 for the road's first point or 1 for its last; bit 1, its signal phase. Road number 255: unused |
 | 16 | 2 | Number of its first outline point |
 | 18 | 1 | Number of outline points (0: a round patch of the radius, or none) |
-| 19 | 1 | Flags: bit 0 set, one road passing through, no patch |
+| 19 | 1 | Flags: bit 0, one road passing through, no patch; bit 1, traffic signals |
 
 ### 4.2a Outline point (6 bytes)
 
@@ -117,6 +123,18 @@ Little-endian. Offsets are 24-bit, from the start of the file.
 | 5 | 1 | 0 |
 
 The patch is drawn as a fan of triangles from the node to each pair of outline points in turn. The edge from a kind 0 point to the next point is a mouth; every other edge has a verge and an edge line.
+
+### 4.2b Corner building (20 bytes)
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 1 | Node number |
+| 1 | 1 | Number of walls that face a street, counted from the first corner: 1 or 2 |
+| 2 | 16 | Four corners, clockwise from above: x, z each |
+| 18 | 1 | Roof height, (y + 1,024) ÷ 16 |
+| 19 | 1 | Colour (materials 4–8) |
+
+Its base is at the node's height. The entries are in node order.
 
 ### 4.3 Road (10 bytes)
 
@@ -173,6 +191,7 @@ One signed byte a grid corner, row by row from the south-west: height ÷ 8. Each
 | 1 | Tree | 4 | Size × 100 |
 | 2 | Marker post | 4 | 0 |
 | 4 | Street lamp | 4 | Angle its arm points, towards the road |
+| 5 | Traffic signal | 4 | Bits 6–0: the direction out of the junction along its road, 128 to the turn; bit 7: its phase |
 
 Type 3 is not used. Buildings are kept with the road points (4.4). Their windows are not stored: the game draws rows of them as dashed lines.
 
@@ -182,7 +201,7 @@ One byte of length, then ASCII. At most 20 characters.
 
 ### 4.9 Size
 
-The first map (14 junctions, 22 roads, 962 points, with its trees, posts, lamps and buildings) builds to 44.2 KB.
+The first map (14 junctions, 22 roads, with its trees, posts, lamps, signals and buildings) builds to about 45 KB.
 
 ## 4.10 Drawing the buildings
 
@@ -222,8 +241,8 @@ For each road piece, each side, far pieces first, with the road piece itself:
 2. **Road heights follow the land.** A road cannot yet cut through a hill or cross a valley on a bank, and there are no bridges. Roads cross only at junctions.
 3. **The lists are over half the file.** Each road piece is listed in every cell within 420 units of its edge. A tighter margin, or one list per run of pieces, would shrink it.
 4. **How the Z80 pages the file** through its MMU is not settled; no record crosses a page badly if tables are paged one at a time, but this is untested.
-5. **Junction markings.** Road markings stop at the mouths. Give-way lines and traffic lights wait for the traffic stage. Two roads that meet at a sharp angle give a long, pointed patch.
+5. **Junction markings.** Road markings stop at the mouths. Country junctions have no give-way lines. Nothing obeys the signals yet; that waits for the traffic stage. City junctions are large, because the mouths sit back at the building line. Two roads that meet at a sharp angle give a long, pointed patch.
 7. **Is the car on a junction?** The prototype tests the outline as a polygon. The Z80 may test the fan triangles, or the radius alone.
-8. **Buildings are placed by rule, not by hand.** The user cannot yet place, remove or size one building. Rows are one building deep; the middle of a block is empty, and corners at junctions are open.
+8. **Buildings are placed by rule, not by hand.** The user cannot yet place, remove or size one building. Rows are one building deep; the middle of a block is empty. Two corners of the first map, where roads meet at a very sharp angle, have no building.
 9. **A building is seen only within the view distance** (nine cells). A far skyline for the city, on the scrolled layer, is not done.
 6. **Width along a road is fixed.** A road that widens needs a node where it changes.
