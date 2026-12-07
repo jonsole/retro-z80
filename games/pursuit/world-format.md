@@ -213,6 +213,24 @@ For each road piece, each side, far pieces first, with the road piece itself:
 2. The long wall: the front if the camera is on the road side, else the back, 300 units behind.
 3. Rows of windows on a near front wall.
 
+## 4.11 How traffic uses the map
+
+Traffic is not stored. Cars are made near the player, out of sight, and removed when far away (36 at most in the prototype).
+
+| Rule | How |
+|---|---|
+| Side of the road | Left. A car going from a road's first point to its last is on the left of the centre line |
+| Where a car is | On a road: road, direction, lane (0 nearest the centre), distance along the centre line. Its place is that point pushed sideways by (lane + ½) × (half-width − 14) ÷ lanes. In a junction: a curve from its lane at one mouth to its lane at another |
+| Speed | The least of: the road's speed (about 45 km/h in the city, 58 on a country road, 65 on a wider one, a little different for each driver); what the bend ahead allows; what the car or player in front allows; what stopping at the line needs |
+| What is in front | The nearest car, or the player, straight ahead within 220 units plus 1.4 s of travel and within about 62 units either side |
+| Lane change | Held up for 1.2 s on a road with more than one lane each way, a car moves to the next lane if no car is alongside in it |
+| Signals | A car stops at the line on red, and on amber unless it is within 140 units. It also waits if the lane it will leave by is blocked at its start |
+| Junction without signals | One car at a time |
+| Way out | Chosen at random from the other roads; at a dead end, back the way it came |
+| Player hits a car | Both stop; the car waits 1.2 s |
+
+Not done: giving way to oncoming cars when turning across them, so two cars can pass through each other in the middle of a junction.
+
 ## 5. Limits
 
 | Limit | Value |
