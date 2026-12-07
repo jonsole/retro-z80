@@ -9,7 +9,7 @@ The browser prototype (`prototype.html`) builds its world through this format an
 | Question | Decision |
 |---|---|
 | What is a road? | A centre line: a list of points with heights. One width and lane count for the whole road. Polygons are made from the points when a frame is drawn |
-| Where roads meet | Junction nodes. A road runs from one node to another. A node has its own patch of tarmac and a list of the roads that leave it |
+| Where roads meet | Junction nodes. A road runs from one node to another and stops at a mouth short of it. A node has its own patch of tarmac, with rounded corners between the mouths, and a list of the roads that leave it |
 | The land | A coarse grid of heights, fitted to the roads when the map is built |
 | Finding what is near | Each grid cell lists the road pieces, junctions and things in it |
 | How the map is made | In an editor in the browser prototype, which exports the Z80 file |
@@ -52,16 +52,23 @@ The editor always builds from the source. The Z80 only sees the built file.
 
 1. **Curve.** Each road is a Catmull-Rom curve through node `a`, the via points and node `b`. At a node the curve runs on smoothly into the road most nearly opposite (more than 120° away); with none, it ends straight.
 2. **Sample.** A point about every 230 units, fewer on a long road so that no road has more than 255 points. The last point is the node itself.
-3. **Height.** Each point takes the height of the land formula at its place.
-4. **Sideways vector.** Each point gets a unit vector to its right, from its neighbours, in signed 1.7 fixed point. The Z80 never takes a square root.
-5. **Land.** Each grid corner takes the land formula's height, eased to the height of the nearest road point within 1,700 units (fully the road's height within 350). Stored in steps of 8 units.
-6. **Cells.** Each road piece (two points in a row) is listed in every cell within the road's half-width plus 420 units of it. Each junction is listed in every cell its patch touches. Trees and marker posts go in the cell they stand in.
+3. **Junction shape.** At a node with three or more road ends, or two of different widths:
+   - Each end's direction is taken from the node to the road's point 500 units out. The ends are put in clockwise order.
+   - The corner between two neighbours is where the right edge of one meets the left edge of the next.
+   - Each road is cut back to a mouth 70 units beyond the further of its two corners (at most 45% of the road's length). The mouth is square to the end's direction.
+   - The outline runs clockwise: for each end its left mouth corner, its right mouth corner, then two points of a curve round the corner to the next end.
+   - The patch is flat, at the node's height. Each mouth point takes that height.
+   - A node with one road end gets a round patch. A node where one road passes through (two ends, same lanes) gets none; the roads meet at the node.
+4. **Height.** Each other point takes the height of the land formula at its place, then the heights are smoothed along the road (four passes of a 1-2-1 average, ends held).
+5. **Sideways vector.** Each point gets a unit vector to its right, from its neighbours, in signed 1.7 fixed point. The Z80 never takes a square root.
+6. **Land.** Each grid corner takes the land formula's height, eased to the height of the nearest road point within 1,700 units (fully the road's height within 350). Stored in steps of 8 units.
+7. **Cells.** Each road piece (two points in a row) is listed in every cell within the road's half-width plus 420 units of it. Each junction is listed in every cell its patch touches. Trees and marker posts go in the cell they stand in.
 
 ## 4. The built file (`world.bin`)
 
 Little-endian. Offsets are 24-bit, from the start of the file.
 
-### 4.1 Header (36 bytes)
+### 4.1 Header (40 bytes)
 
 | Offset | Size | Field |
 |---|---|---|
@@ -73,18 +80,33 @@ Little-endian. Offsets are 24-bit, from the start of the file.
 | 8 | 2 | Number of road points |
 | 10 | 1 | Number of names |
 | 11 | 1 | 0 |
-| 12 | 24 | Eight offsets: nodes, roads, points, land, cells, lists, names, end of file |
+| 12 | 27 | Nine offsets: nodes, outline, roads, points, land, cells, lists, names, end of file |
+| 39 | 1 | 0 |
 
-### 4.2 Node (16 bytes)
+### 4.2 Node (20 bytes)
 
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 2 | x |
 | 2 | 2 | z |
 | 4 | 2 | y |
-| 6 | 1 | Radius of the tarmac patch, in units of 4 |
+| 6 | 1 | Radius that holds the whole tarmac patch, in units of 4 |
 | 7 | 1 | Number of road ends (1–4) |
 | 8 | 8 | Four road ends: road number, then 0 for the road's first point or 1 for its last. Road number 255: unused |
+| 16 | 2 | Number of its first outline point |
+| 18 | 1 | Number of outline points (0: a round patch of the radius, or none) |
+| 19 | 1 | Flags: bit 0 set, one road passing through, no patch |
+
+### 4.2a Outline point (6 bytes)
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 2 | x |
+| 2 | 2 | z |
+| 4 | 1 | Kind: 0 left corner of a mouth, 1 right corner of a mouth, 2 on a corner curve |
+| 5 | 1 | 0 |
+
+The patch is drawn as a fan of triangles from the node to each pair of outline points in turn. The edge from a kind 0 point to the next point is a mouth; every other edge has a verge and an edge line.
 
 ### 4.3 Road (10 bytes)
 
@@ -138,7 +160,7 @@ One byte of length, then ASCII. At most 20 characters.
 
 ### 4.9 Size
 
-The first map (10 junctions, 15 roads, 909 points, with its trees and marker posts) builds to 38.5 KB: points 7.3 KB, land 2.4 KB, cells 6.9 KB, lists 21.4 KB.
+The first map (10 junctions, 15 roads, 865 points, with its trees and marker posts) builds to 38.3 KB: points 6.9 KB, land 2.4 KB, cells 6.9 KB, lists 20.8 KB.
 
 ## 5. Limits
 
@@ -167,5 +189,6 @@ The first map (10 junctions, 15 roads, 909 points, with its trees and marker pos
 2. **Road heights follow the land.** A road cannot yet cut through a hill or cross a valley on a bank, and there are no bridges. Roads cross only at junctions.
 3. **The lists are over half the file.** Each road piece is listed in every cell within 420 units of its edge. A tighter margin, or one list per run of pieces, would shrink it.
 4. **How the Z80 pages the file** through its MMU is not settled; no record crosses a page badly if tables are paged one at a time, but this is untested.
-5. **Junction shape.** A junction is a round patch. Give-way lines, kerbs and traffic lights wait for the traffic stage.
+5. **Junction markings.** Road markings stop at the mouths. Give-way lines and traffic lights wait for the traffic stage. Two roads that meet at a sharp angle give a long, pointed patch.
+7. **Is the car on a junction?** The prototype tests the outline as a polygon. The Z80 may test the fan triangles, or the radius alone.
 6. **Width along a road is fixed.** A road that widens needs a node where it changes.
