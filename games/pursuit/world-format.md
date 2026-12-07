@@ -70,7 +70,9 @@ The editor always builds from the source. The Z80 only sees the built file.
 8. **Country.** Trees are scattered over country cells, clear of roads. Marker posts stand both sides of a country road at every third point.
 9. **City.** Along a road, at every other point that lies in a city cell:
    - A street lamp at the kerb, on alternate sides.
-   - A building each side, square to the road, with its front on the back edge of the pavement (clear of the pavement's edge at the points either side, so no pavement is drawn over the wall). Its front corners stand at the pavement's height, its back corners on the land: 340–430 units of frontage, 300–560 deep, 520–3,200 high (most are low; a few are towers). A building is left out if it would touch a road, a pavement, a junction or another building, or if its centre is not in a city cell.
+   - Buildings stand in a row down each side, joined side by side. A building's front runs along the back edge of the pavement from one road point to another, one to three road pieces wide, so its corners are road points pushed sideways by the half-width plus the pavement. Every building is 300 units deep.
+   - Each building has its own colour (never its neighbour's) and height (520–3,000 units above its lowest point; most are low, a few are towers). Its roof is level.
+   - A road piece gets no building on a side where the building would touch another road, its pavement or the buildings that could stand along it, a junction, the edge of the map, or a country cell. The piece next to a junction is left clear.
 
 ## 4. The built file (`world.bin`)
 
@@ -129,7 +131,7 @@ The patch is drawn as a fan of triangles from the node to each pair of outline p
 | 7 | 1 | Name number |
 | 8 | 2 | 0 (for speed limit, one-way, surface) |
 
-### 4.4 Road point (8 bytes)
+### 4.4 Road point (12 bytes)
 
 | Offset | Size | Field |
 |---|---|---|
@@ -138,6 +140,12 @@ The patch is drawn as a fan of triangles from the node to each pair of outline p
 | 4 | 2 | y |
 | 6 | 1 | Right vector x, signed, 127 = 1.0 |
 | 7 | 1 | Right vector z |
+| 8 | 1 | Building on the left of the piece that starts here: height of its roof, (y + 1,024) ÷ 16. 0: none |
+| 9 | 1 | Its colour (materials 4–8) |
+| 10 | 1 | Building on the right: roof height, as above |
+| 11 | 1 | Its colour |
+
+Pieces in a row with the same roof height and colour are one building. A road's last point has no piece and holds zeros.
 
 A road's edge at a point is the point plus the right vector times the half-width.
 
@@ -164,10 +172,9 @@ One signed byte a grid corner, row by row from the south-west: height ÷ 8. Each
 |---|---|---|---|
 | 1 | Tree | 4 | Size × 100 |
 | 2 | Marker post | 4 | 0 |
-| 3 | Building | 8 | Angle of its frontage (256 to the turn, 0 north, clockwise); half its frontage ÷ 4; half its depth ÷ 4; height ÷ 16; colour (materials 4–8) |
 | 4 | Street lamp | 4 | Angle its arm points, towards the road |
 
-A building's position is its centre. Its windows are not stored: the game draws rows of them as dashed lines.
+Type 3 is not used. Buildings are kept with the road points (4.4). Their windows are not stored: the game draws rows of them as dashed lines.
 
 ### 4.8 Names
 
@@ -175,7 +182,17 @@ One byte of length, then ASCII. At most 20 characters.
 
 ### 4.9 Size
 
-The first map (14 junctions, 22 roads, 962 points, with its trees, posts, lamps and buildings) builds to 42.5 KB: points 7.7 KB, land 2.4 KB, cells 6.9 KB, lists 23.6 KB.
+The first map (14 junctions, 22 roads, 962 points, with its trees, posts, lamps and buildings) builds to 44.2 KB.
+
+## 4.10 Drawing the buildings
+
+Decided with the user: the camera turns but never rolls or tilts, and building sides are always vertical. Looking up or down is a vertical shift of the whole picture. So every wall edge is a vertical line on the screen: one x, a bottom y and a top y, shared by the two buildings it joins.
+
+For each road piece, each side, far pieces first, with the road piece itself:
+
+1. An end wall at either end of the piece, where the neighbour is lower or absent and that end faces the camera. It runs from the neighbour's roof (or the pavement) up to this roof.
+2. The long wall: the front if the camera is on the road side, else the back, 300 units behind.
+3. Rows of windows on a near front wall.
 
 ## 5. Limits
 
@@ -207,7 +224,6 @@ The first map (14 junctions, 22 roads, 962 points, with its trees, posts, lamps 
 4. **How the Z80 pages the file** through its MMU is not settled; no record crosses a page badly if tables are paged one at a time, but this is untested.
 5. **Junction markings.** Road markings stop at the mouths. Give-way lines and traffic lights wait for the traffic stage. Two roads that meet at a sharp angle give a long, pointed patch.
 7. **Is the car on a junction?** The prototype tests the outline as a polygon. The Z80 may test the fan triangles, or the radius alone.
-10. **A building's corner heights are not in the file.** The Z80 must work them out as the build does (front from the road, back from the land), or the file must carry them.
-8. **Buildings are placed by rule, not by hand.** The user cannot yet place, remove or size one building. Blocks are one building deep; the middle of a block is empty.
+8. **Buildings are placed by rule, not by hand.** The user cannot yet place, remove or size one building. Rows are one building deep; the middle of a block is empty, and corners at junctions are open.
 9. **A building is seen only within the view distance** (nine cells). A far skyline for the city, on the scrolled layer, is not done.
 6. **Width along a road is fixed.** A road that widens needs a node where it changes.

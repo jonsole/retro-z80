@@ -208,7 +208,7 @@ function setZone(i,j,v){if(i<0||j<0||i>=NG||j>=NG||zoneOf(i,j)==v)return false;c
 let src=null,roads=[],junctions=[],cells=[];
 const G=new Float32Array((NG+1)*(NG+1));
 const ctlOf=r=>[src.nodes[r.a],...r.via,src.nodes[r.b]];
-const HW=l=>[150,150,260,380][l]||150,PAVE=96,VERGE=46;
+const HW=l=>[150,150,260,380][l]||150,PAVE=96,VERGE=46,DEPTH=300;
 // the roads as lines of points: a smooth curve through each road's nodes and via points, a point about every 230 units
 function buildRoads(){
   const ends=src.nodes.map(()=>[]);
@@ -289,8 +289,8 @@ function buildLand(){
     const a=gv(i,j),b=gv(i+1,j),c=gv(i+1,j+1),d=gv(i,j+1);
     cells.push({s1:sh(T,b-a,0,T,c-a,T),s2:sh(T,c-a,T,0,d-a,T),segs:[],things:[],blds:[],z:zoneOf(i,j)});
   }
-  for(const r of roads){const n=r.pts.length;for(let k=0;k<n-1;k++){const s={r,a:r.pts[k],b:r.pts[k+1],k,city:r.pts[k].city&&r.pts[k+1].city};
-    addTo(s.a.x,s.a.z,s.b.x,s.b.z,r.hw+420,c=>c.segs.push(s))}}
+  for(const r of roads){const n=r.pts.length;r.segs=[];for(let k=0;k<n-1;k++){const s={r,a:r.pts[k],b:r.pts[k+1],k,city:r.pts[k].city&&r.pts[k+1].city,f:[null,null]};
+    r.segs.push(s);addTo(s.a.x,s.a.z,s.b.x,s.b.z,r.hw+420,c=>c.segs.push(s))}}
   junctions.forEach((q,i)=>{if(!q.plain)addTo(q.x,q.z,q.x,q.z,q.r+50,c=>c.things.push({t:'j',pk:i,...q}))});
   // trees in the country; marker posts along country roads, street lamps along city ones
   seed=99;const snap=v=>Math.floor(v/4)*4,nearJ=(x,z,m)=>junctions.some(q=>Math.hypot(q.x-x,q.z-z)<q.r+m);
@@ -302,26 +302,27 @@ function buildLand(){
       if(c&&!nearJ(x,z,60))c.things.push({t:'l',x,z,y:p.y,a:Math.round(Math.atan2(-p.rx*sd,-p.rz*sd)/(2*Math.PI)*256)&255});return}
     if(k%3)return;for(const sd of[-1,1]){const x=snap(p.x+p.rx*sd*(r.hw+38)),z=snap(p.z+p.rz*sd*(r.hw+38)),c=cellOf(x,z);
       if(c&&!nearJ(x,z,150))c.things.push({t:'p',x,z,y:p.y})}});
-  // the city's buildings: one on each side of every other road point in a city cell, square to the road, where there is room
-  seed=1234;const all=[];
-  const corners=(x,z,a,hw,hd)=>{const an=a/256*2*Math.PI,ux=Math.sin(an),uz=Math.cos(an),vx=uz,vz=-ux;
-    return[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>[x+ux*hw*i+vx*hd*j,z+uz*hw*i+vz*hd*j])};
-  const apart=(A,B)=>{for(const P of[A,B])for(let k=0;k<2;k++){const ax=P[k+1][0]-P[k][0],az=P[k+1][1]-P[k][1],pr=Q=>{let lo=1e9,hi=-1e9;for(const q of Q){const d=q[0]*ax+q[1]*az;if(d<lo)lo=d;if(d>hi)hi=d}return[lo,hi]},[a0,a1]=pr(A),[b0,b1]=pr(B);
-    if(a1<b0+1||b1<a0+1)return true}return false};
-  for(const r of roads)r.pts.forEach((p,k)=>{if(!p.city||k%2||k==0||k==r.pts.length-1)return;
-    const q=r.pts[k+1],o=r.pts[k-1],a=Math.round(Math.atan2(q.x-o.x,q.z-o.z)/(2*Math.PI)*256)&255;
-    for(const sd of[-1,1]){const hw=Math.round((170+rnd()*44)/4)*4,hd=Math.round((150+rnd()*130)/4)*4,t=rnd(),h=Math.round((520+t*t*2700)/16)*16,m=4+Math.floor(rnd()*5);
-      // its front stands on the back edge of the pavement: square to the road here, and clear of the pavement's edge at the points either side
-      const an=a/256*2*Math.PI,ux=Math.sin(an),uz=Math.cos(an),nx=uz*sd,nz=-ux*sd,back=Math.max(...[o,p,q].map(m=>(m.x+m.rx*sd*(r.hw+PAVE)-p.x)*nx+(m.z+m.rz*sd*(r.hw+PAVE)-p.z)*nz))+6;
-      const x=snap(p.x+nx*(back+hd)+2),z=snap(p.z+nz*(back+hd)+2),c=cellOf(x,z);
-      if(!c||!c.z||Math.abs(x)>EDGE-300||Math.abs(z)>EDGE-300||nearJ(x,z,PAVE+Math.max(hw,hd)))continue;
-      const cs=corners(x,z,a,hw,hd),probe=[...cs,[x,z],...cs.map((v,i)=>[(v[0]+cs[(i+1)&3][0])/2,(v[1]+cs[(i+1)&3][1])/2])];
-      if(probe.some(([px,pz])=>{const rd=roadAt(px,pz);return rd&&rd.d<rd.hw+PAVE+6}))continue;
-      if(all.some(b=>Math.hypot(b.x-x,b.z-z)<900&&!apart(cs,b.c)))continue;
-      // the front corners sit at the pavement's height, the back corners on the land
-      const by=cs.map(v=>{if((v[0]-x)*nx+(v[1]-z)*nz>0)return landY(v[0],v[1]);const t=(v[0]-p.x)*ux+(v[1]-p.z)*uz,e=t>=0?q:o;return lerp(p.y,e.y,Math.min(1,Math.abs(t)/(Math.hypot(e.x-p.x,e.z-p.z)||1)))+2});
-      const b={t:'b',x,z,y:Math.min(...by),by,a,hw,hd,h,m,c:cs};all.push(b);c.things.push(b);
-      addTo(Math.min(...cs.map(v=>v[0])),Math.min(...cs.map(v=>v[1])),Math.max(...cs.map(v=>v[0])),Math.max(...cs.map(v=>v[1])),60,cl=>cl.blds.push(b))}});
+  // the city's buildings: a row down each side of a city road, joined side by side, each one to three road pieces wide.
+  // A building's front runs along the back edge of the pavement from road point to road point, so its corners are the road's own points pushed sideways.
+  seed=1234;const jEnd=new Set(junctions.filter(q=>!q.plain).flatMap(q=>q.ends.map(e=>e[0]*2+e[1])));
+  for(const r of roads){const S=r.segs,n=S.length;
+    for(let i=0;i<2;i++){const sg=i?1:-1,o=(r.hw+PAVE)*sg;
+      const ok=S.map((s,k)=>{if(!s.city||(k==0&&jEnd.has(r.idx*2))||(k==n-1&&jEnd.has(r.idx*2+1)))return false;
+        for(const t of[0,0.5,1])for(const out of[40,DEPTH]){const x=lerp(s.a.x+s.a.rx*o,s.b.x+s.b.rx*o,t)+lerp(s.a.rx,s.b.rx,t)*sg*out,z=lerp(s.a.z+s.a.rz*o,s.b.z+s.b.rz*o,t)+lerp(s.a.rz,s.b.rz,t)*sg*out;
+          if(Math.abs(x)>EDGE-200||Math.abs(z)>EDGE-200||!zoneAt(x,z)||nearJ(x,z,PAVE+10))return false;
+          const rd=roadAt(x,z);if(!rd)continue;
+          if(rd.s.r!==r?rd.d<rd.hw+PAVE+10+(out>40?DEPTH:0):rd.d<r.hw+PAVE+out-30)return false}
+        return true});
+      let last=-1;
+      for(let k=0;k<n;){if(!ok[k]){k++;continue}
+        let w=1+Math.floor(rnd()*3),e=k;while(e<n&&e<k+w&&ok[e])e++;
+        const t=rnd(),h=520+t*t*2500;let m=4+Math.floor(rnd()*5);if(m==last)m=4+(m-3)%5;last=m;
+        let base=1e9;for(let q=k;q<=e;q++)base=Math.min(base,r.pts[q].y);
+        const f={top:Math.min(3040,Math.round((base+h)/16)*16),m};for(let q=k;q<e;q++)S[q].f[i]=f;
+        k=e}}
+    for(const s of S)for(let i=0;i<2;i++)if(s.f[i]){const sg=i?1:-1,o=(r.hw+PAVE-45)*sg,d=(DEPTH+45)*sg,a=s.a,b=s.b;   // what stops the car: the piece's footprint, a little proud of the wall
+      const Q=[[a.x+a.rx*o,a.z+a.rz*o],[b.x+b.rx*o,b.z+b.rz*o],[b.x+b.rx*(o+d),b.z+b.rz*(o+d)],[a.x+a.rx*(o+d),a.z+a.rz*(o+d)]];
+      addTo(Math.min(...Q.map(v=>v[0])),Math.min(...Q.map(v=>v[1])),Math.max(...Q.map(v=>v[0])),Math.max(...Q.map(v=>v[1])),0,c=>c.blds.push(Q))}}
   drawMap();
 }
 function build(){buildRoads();buildLand()}
@@ -345,7 +346,8 @@ function packWorld(){
     const n=q.out?q.out.length:0;u16(oi);u8(n);u8(q.plain?1:0);oi+=n}
   mark('outline');for(const q of junctions)if(q.out)for(const v of q.out){u16(v.x);u16(v.z);u8(v.k);u8(0)}
   mark('roads');let first=0;roads.forEach((r,i)=>{const s=src.roads[i];u8(pk.get(s.a));u8(pk.get(s.b));u16(first);u8(r.pts.length);u8(r.hw/2);u8(s.lanes);u8(names.indexOf(r.name));u8(0);u8(0);first+=r.pts.length});
-  mark('points');for(const r of roads)for(const p of r.pts){u16(p.x);u16(p.z);u16(p.y);u8(Math.round(p.rx*127));u8(Math.round(p.rz*127))}
+  mark('points');for(const r of roads)r.pts.forEach((p,k)=>{u16(p.x);u16(p.z);u16(p.y);u8(Math.round(p.rx*127));u8(Math.round(p.rz*127));
+    const s=r.segs[k];for(let i=0;i<2;i++){const f=s&&s.f[i];u8(f?(f.top+1024)/16:0);u8(f?f.m:0)}});
   mark('land');for(let k=0;k<G.length;k++)u8(G[k]/8);
   const lists=[0,0,0],at=[];
   for(const c of cells){const th=c.things.filter(q=>q.t!='j'),nd=c.things.filter(q=>q.t=='j');
@@ -353,7 +355,7 @@ function packWorld(){
     at.push(lists.length);lists.push(c.segs.length);for(const s of c.segs)lists.push(s.r.idx,s.k);
     lists.push(nd.length);for(const q of nd)lists.push(q.pk);
     lists.push(th.length);for(const q of th){const x=(q.x-ORG)/4&255,z=(q.z-ORG)/4&255;
-      if(q.t=='b')lists.push(3,x,z,q.a,q.hw/4,q.hd/4,q.h/16,q.m);else lists.push(q.t=='t'?1:q.t=='p'?2:4,x,z,q.t=='t'?Math.round(q.s*100):q.t=='l'?q.a:0)}}
+      lists.push(q.t=='t'?1:q.t=='p'?2:4,x,z,q.t=='t'?Math.round(q.s*100):q.t=='l'?q.a:0)}}
   mark('cells');cells.forEach((c,i)=>{u16(at[i]);u8(c.s1|c.s2<<2|c.z<<4)});
   mark('lists');for(const v of lists)u8(v);
   mark('names');for(const n of names){u8(n.length);for(const c of n)u8(c.charCodeAt(0)<128?c.charCodeAt(0):63)}
@@ -383,9 +385,9 @@ function fill(p,c){
 }
 
 // ------------------------------------------------------------ the camera: yaw and pitch, near clip, projection
-let cam={x:0,y:0,z:0,yaw:0,pit:0},cs=1,sn=0,cp=1,sp=0;
-const toCam=(x,y,z)=>{const dx=x-cam.x,dy=y-cam.y,dz=z-cam.z,z1=sn*dx+cs*dz;return[cs*dx-sn*dz,cp*dy-sp*z1,sp*dy+cp*z1]};
-const proj=v=>[SCX+F*v[0]/v[2],SCY-F*v[1]/v[2]];
+let cam={x:0,y:0,z:0,yaw:0,pit:0},cs=1,sn=0,PIT=0;
+const toCam=(x,y,z)=>{const dx=x-cam.x,dy=y-cam.y,dz=z-cam.z,z1=sn*dx+cs*dz;return[cs*dx-sn*dz,dy,z1]};
+const proj=v=>[SCX+F*v[0]/v[2],SCY+PIT-F*v[1]/v[2]];
 function clipNear(p){const q=[];for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];
   if(a[2]>=NEAR)q.push(a);
   if((a[2]>=NEAR)!=(b[2]>=NEAR)){const k=(NEAR-a[2])/(b[2]-a[2]);q.push([a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,NEAR])}}
@@ -410,15 +412,21 @@ function dashed(a,b,c,per){
   let e=(dx>dy?dx:-dy)/2;
   for(let i=0;i<=n;i++){if(i%per<per>>1&&x0>=0&&x0<W&&y0>=0&&y0<H)buf[y0*W+x0]=c;const e2=e;if(e2>-dx){e-=dy;x0+=sx}if(e2<dy){e+=dx;y0+=sy}}
 }
-// a building: the walls that face the camera, with rows of lit windows as dashed lines (the rasteriser's line pattern)
-function building(o,bd){
-  const top=o.y+o.h,lit=col(13,Math.min(4,bd+1),0);
-  for(let k=0;k<4;k++){const j=(k+1)&3,[ax,az]=o.c[k],[bx,bz]=o.c[j],ex=bx-ax,ez=bz-az;
-    if((ex*(o.z-az)-ez*(o.x-ax))*(ex*(cam.z-az)-ez*(cam.x-ax))>=0)continue;
-    poly([toCam(ax,o.by[k],az),toCam(bx,o.by[j],bz),toCam(bx,top,bz),toCam(ax,top,az)],col(o.m,bd,k&1));
-    if(bd>2)continue;const n=Math.min(12,Math.floor(o.h/130));
-    for(let f=1;f<=n;f++){if((o.x+o.z+f*7+k*3)%5==0)continue;const y=o.y+o.h*f/(n+1);dashed(toCam(ax,y,az),toCam(bx,y,bz),lit,bd?4:6)}}
-  if(cam.y>top)poly(o.c.map(v=>toCam(v[0],top,v[1])),col(o.m,bd,2));
+// the buildings along one road piece. Each is a box with no roof seen: the wall nearest the camera (front from the road, back from behind)
+// and the end walls that show past a lower neighbour. Every wall edge is vertical on the screen: one x, a bottom y and a top y.
+function frontage(s,bd){
+  const{a,b,r}=s,dx=b.x-a.x,dz=b.z-a.z,lit=col(13,Math.min(4,bd+1),0),nb=[r.segs[s.k-1],r.segs[s.k+1]];
+  for(let i=0;i<2;i++){const f=s.f[i];if(!f)continue;const sg=i?1:-1,o=(r.hw+PAVE)*sg;
+    const ax=a.x+a.rx*o,az=a.z+a.rz*o,bx=b.x+b.rx*o,bz=b.z+b.rz*o,ay=a.y+2,by=b.y+2;
+    const ex=a.rx*sg*DEPTH,ez=a.rz*sg*DEPTH,gx=b.rx*sg*DEPTH,gz=b.rz*sg*DEPTH;
+    // the end walls first: they are behind the long wall or beside it, never in front
+    for(let e=0;e<2;e++){const q=nb[e]&&nb[e].f[i],px=e?bx:ax,pz=e?bz:az,py=e?by:ay,ox=e?gx:ex,oz=e?gz:ez;
+      if(q&&q.top>=f.top)continue;if(((cam.x-px)*dx+(cam.z-pz)*dz>0)!=!!e)continue;const y0=q?q.top:py;
+      poly([toCam(px,y0,pz),toCam(px+ox,y0,pz+oz),toCam(px+ox,f.top,pz+oz),toCam(px,f.top,pz)],col(f.m,bd,1))}
+    const behind=((cam.x-ax)*(a.rx+b.rx)+(cam.z-az)*(a.rz+b.rz))*sg>0,wx=behind?ex:0,wz=behind?ez:0,vx=behind?gx:0,vz=behind?gz:0;
+    poly([toCam(ax+wx,ay,az+wz),toCam(bx+vx,by,bz+vz),toCam(bx+vx,f.top,bz+vz),toCam(ax+wx,f.top,az+wz)],col(f.m,bd,behind?1:0));
+    if(bd>2||behind)continue;
+    for(let j=1,y=f.top-110;j<=12&&y>Math.max(ay,by)+100;j++,y-=130)if((f.top+j*7+s.k)%5)dashed(toCam(ax,y,az),toCam(bx,y,bz),lit,bd?4:6)}
 }
 function lamp(o,c,bd){if(bd>2)return;const an=o.a/256*2*Math.PI,t=toCam(o.x,o.y+175,o.z),e=toCam(o.x+Math.sin(an)*60,o.y+175,o.z+Math.cos(an)*60);
   line(c,t,col(12,bd,0));line(t,e,col(12,bd,0));if(e[2]<NEAR)return;const q=proj(e),px=Math.round(q[0]),py=Math.round(q[1]);
@@ -427,6 +435,7 @@ function drawSeg(s){
   const{a,b,r}=s,hw=r.hw,z=toCam((a.x+b.x)/2,a.y,(a.z+b.z)/2)[2];if(z<-400||z>FAR+400)return;const bd=bandOf(z);
   const vg=s.city?col(16,bd,2):col(15,bd,0),vw=s.city?PAVE:VERGE;
   strip(a,b,-hw-vw,-hw+4,vg,2);strip(a,b,hw-4,hw+vw,vg,2);strip(a,b,-hw,hw,col(1,bd,0),4);
+  if(s.f[0]||s.f[1])frontage(s,bd);
   if(z>4600)return;
   const wh=col(14,bd,0),ye=col(2,bd,0),n=r.lanes;
   strip(a,b,-hw+10,-hw+20,wh,5);strip(a,b,hw-20,hw-10,wh,5);
@@ -441,8 +450,8 @@ function tree(o,bd){
   if(cam.z<z-r)f(0,1,1);if(cam.x>x+r)f(1,2,0);if(cam.z>z+r)f(2,3,1);if(cam.x<x-r)f(3,0,0);
 }
 function drawThing(o){
-  const c=toCam(o.x,o.y,o.z);if(c[2]<(o.t=='b'?-400:NEAR)||c[2]>FAR)return;const bd=bandOf(Math.max(0,c[2]));
-  if(o.t=='t')tree(o,bd);else if(o.t=='b')building(o,bd);else if(o.t=='l')lamp(o,c,bd);
+  const c=toCam(o.x,o.y,o.z);if(c[2]<NEAR||c[2]>FAR)return;const bd=bandOf(c[2]);
+  if(o.t=='t')tree(o,bd);else if(o.t=='l')lamp(o,c,bd);
   else if(o.t=='p'){if(bd<3){line(c,toCam(o.x,o.y+62,o.z),col(14,bd,0));const t2=toCam(o.x,o.y+66,o.z),q=proj(t2);
     const px=Math.round(q[0]),py=Math.round(q[1]);if(px>=0&&px<W&&py>=0&&py<H)buf[py*W+px]=col(10,0,0)}}
 }
@@ -457,7 +466,7 @@ function drawJunction(o){const z=toCam(o.x,o.y,o.z)[2];if(z<-1000||z>FAR)return;
 }
 let stamp=0;const jst=[];
 function render(){
-  cs=Math.cos(cam.yaw);sn=Math.sin(cam.yaw);cp=Math.cos(cam.pit);sp=Math.sin(cam.pit);
+  cs=Math.cos(cam.yaw);sn=Math.sin(cam.yaw);PIT=F*Math.tan(cam.pit);
   const hz=clamp(Math.round(SCY+F*Math.tan(cam.pit)),0,H);
   buf.fill(0,0,hz*W);buf.fill(col(0,4,0),hz*W);
   // one list for the frame: land cells, road pieces, junctions and everything that stands up, each with a depth,
@@ -515,7 +524,7 @@ function drawCar(){
   // car space to the world: roll about its length, pitch about its width, then its heading
   const dir=(x,y,z)=>{const x1=x*cr-y*sr,y1=x*sr+y*cr,y2=y1*cq+z*sq,z2=-y1*sq+z*cq;return[x1*ch+z2*shh,y2,-x1*shh+z2*ch]};
   const pt=p=>{const d=dir(p[0],p[1]-2+me.bob,p[2]);return toCam(me.x+d[0],me.y+d[1],me.z+d[2])};
-  const scr=v=>[2*(SCX+F*v[0]/v[2]),2*(SCY-F*v[1]/v[2])];
+  const scr=v=>[2*(SCX+F*v[0]/v[2]),2*(SCY+PIT-F*v[1]/v[2])];
   ctx.save();ctx.beginPath();ctx.rect(0,0,W*2,H*2);ctx.clip();
   const path=(q,c)=>{ctx.beginPath();q.forEach((v,i)=>{const s=scr(v);i?ctx.lineTo(s[0],s[1]):ctx.moveTo(s[0],s[1])});ctx.closePath();ctx.fillStyle=c;ctx.fill()};
   // its shadow on the ground under it
@@ -573,8 +582,7 @@ function updateMe(dt){
   // trees stop it; the edge of the world turns it back
   const c=cellOf(nx,nz);let hit=!c||Math.abs(nx)>23500||Math.abs(nz)>23500;
   if(c)for(const o of c.things)if(o.t=='t'&&Math.hypot(o.x-nx,o.z-nz)<45)hit=true;
-  if(c)for(const o of c.blds){const an=o.a/256*2*Math.PI,ux=Math.sin(an),uz=Math.cos(an),dx=nx-o.x,dz=nz-o.z;
-    if(Math.abs(dx*ux+dz*uz)<o.hw+50&&Math.abs(dx*uz-dz*ux)<o.hd+50)hit=true}
+  if(c)for(const Q of c.blds){let pos=0,neg=0;for(let k=0;k<4;k++){const a=Q[k],b=Q[(k+1)&3];(b[0]-a[0])*(nz-a[1])-(b[1]-a[1])*(nx-a[0])>0?pos++:neg++}if(!pos||!neg)hit=true}
   if(hit){if(Math.hypot(me.vx,me.vz)>350)boom(0.6);me.vx*=-0.3;me.vz*=-0.3;nx=me.x;nz=me.z}
   me.x=nx;me.z=nz;
   // up and down: it follows the ground until the ground falls away faster than it can fall
@@ -746,7 +754,8 @@ function drawEditor(){
   const[x0,y0]=e2s(ORG,-ORG),sz=NG*T*ed.s;ctx.imageSmoothingEnabled=false;ctx.drawImage(landCv,x0,y0,sz,sz);
   ctx.strokeStyle='#ffffff30';ctx.lineWidth=1;ctx.strokeRect(x0+.5,y0+.5,sz,sz);
   {const cw=T*ed.s;ctx.fillStyle='#8a88a888';for(let j=0;j<NG;j++)for(let i=0;i<NG;i++)if(zoneOf(i,j)){const[a,b]=e2s(ORG+i*T,ORG+(j+1)*T);ctx.fillRect(a,b,cw+.5,cw+.5)}
-    if(!ed.drag||ed.drag.t!='paint'){ctx.fillStyle='#23202e';for(const c of cells)for(const o of c.things)if(o.t=='b'){ctx.beginPath();o.c.forEach((v,i)=>{const[a,b]=e2s(v[0],v[1]);i?ctx.lineTo(a,b):ctx.moveTo(a,b)});ctx.fill()}}}
+    if(!ed.drag||ed.drag.t!='paint'){const BC=['#2f4f6f','#6a4a5a','#3f5a5a','#5a5068','#704a3a'];for(const r of roads)for(const s of r.segs||[])for(let i=0;i<2;i++){const f=s.f[i];if(!f)continue;const o=(r.hw+PAVE)*(i?1:-1),d=DEPTH*(i?1:-1),a=s.a,b=s.b;
+      ctx.fillStyle=BC[f.m-4];ctx.beginPath();[[a.x+a.rx*o,a.z+a.rz*o],[b.x+b.rx*o,b.z+b.rz*o],[b.x+b.rx*(o+d),b.z+b.rz*(o+d)],[a.x+a.rx*(o+d),a.z+a.rz*(o+d)]].forEach((v,k)=>{const[x,y]=e2s(v[0],v[1]);k?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.fill()}}}
   ctx.lineJoin=ctx.lineCap='round';
   const path=r=>{ctx.beginPath();r.pts.forEach((p,i)=>{const[x,y]=e2s(p.x,p.z);i?ctx.lineTo(x,y):ctx.moveTo(x,y)})};
   const sel=ed.sel,selR=sel&&sel.t=='r'?sel.r:sel&&sel.t=='v'?sel.r:-1;
