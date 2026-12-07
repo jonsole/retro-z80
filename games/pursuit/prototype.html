@@ -676,7 +676,7 @@ function roadPos(r,s,c){let k=clamp(c.k|0,0,r.cum.length-2);while(k<r.cum.length
   return{x:lerp(a.x,b.x,t),z:lerp(a.z,b.z,t),y:lerp(a.y,b.y,t),rx:lerp(a.rx,b.rx,t),rz:lerp(a.rz,b.rz,t),hx:b.x-a.x,hz:b.z-a.z,city:a.city}}
 const laneOff=(r,dir,lane)=>-dir*(Math.min(lane,r.lanes-1)+0.5)*(r.hw-14)/r.lanes;
 let tdt=0;
-function carOnRoad(c){const r=roads[c.ri],p=roadPos(r,c.s,c),want=laneOff(r,c.dir,c.lane),o=c.off=c.off===undefined?want:c.off+clamp(want-c.off,-130*tdt,130*tdt);c.x=p.x+p.rx*o;c.z=p.z+p.rz*o;c.y=p.y+4;c.h=Math.atan2(p.hx*c.dir,p.hz*c.dir);c.city=p.city;c.vlim=Math.min(r.vmax[c.k],r.vmax[c.k+1])}
+function carOnRoad(c){const r=roads[c.ri],p=roadPos(r,c.s,c),want=laneOff(r,c.dir,c.lane),lat=Math.min(150,(c.v||0)*0.8)*tdt,o=c.off=c.off===undefined?want:c.off+clamp(want-c.off,-lat,lat);c.shift=want-o;c.x=p.x+p.rx*o;c.z=p.z+p.rz*o;c.y=p.y+4;c.h=Math.atan2(p.hx*c.dir,p.hz*c.dir);c.city=p.city;c.vlim=Math.min(r.vmax[c.k],r.vmax[c.k+1])}
 // where a car that leaves the junction q along road ri starts
 function startOf(ri,e,lane){const r=roads[ri],dir=e?-1:1,c={ri,dir,lane:Math.min(lane,r.lanes-1),s:e?r.len:0,k:e?r.pts.length-2:0};carOnRoad(c);return c}
 function spawnCar(){
@@ -685,7 +685,7 @@ function spawnCar(){
   carOnRoad(c);const d=Math.hypot(c.x-me.x,c.z-me.z);if(d<(started?1800:900)||d>7500)return;
   if(started){const v=toCam(c.x,c.y,c.z);if(v[2]>0&&v[2]<FAR&&Math.abs(v[0])<v[2])return}       // not where the player is looking
   if(cars.some(o=>Math.hypot(o.x-c.x,o.z-c.z)<400))return;
-  c.v=300;cars.push(c);
+  c.v=300;c.hd=c.h;cars.push(c);
 }
 function updateTraffic(dt){tdt=dt;
   for(let i=cars.length-1;i>=0;i--)if(Math.hypot(cars[i].x-me.x,cars[i].z-me.z)>9500){if(cars[i].mode=='j')cars[i].q.inside--;cars.splice(i,1)}
@@ -700,6 +700,8 @@ function updateTraffic(dt){tdt=dt;
     const look=(x,z,vx,vz,half)=>{const dx=x-c.x,dz=z-c.z,f=dx*fx+dz*fz;if(f<=20||f>see)return;if(Math.abs(dx*fz-dz*fx)>half)return;if(f<gap){gap=f;lv=Math.max(0,vx*fx+vz*fz)}};
     for(const o of cars)if(o!==c)look(o.x,o.z,Math.sin(o.h)*o.v,Math.cos(o.h)*o.v,62);
     look(me.x,me.z,pvx,pvz,68);
+    // part way into another lane it may creep past what it was stuck behind
+    if(gap<1e9&&c.mode=='r'&&Math.abs(c.shift||0)>25&&gap>115){const want2=Math.max(140,lv+(gap-270)*1.3);if(want2<want)want=want2;gap=1e9}
     if(gap<1e9){
       // held up on a road with more lanes: after a moment, move over if the next lane is clear alongside
       const r=roads[c.ri];
@@ -709,7 +711,7 @@ function updateTraffic(dt){tdt=dt;
           const po=roadAt(me.x,me.z);if(po&&po.s.r===r&&Math.hypot(me.x-c.x,me.z-c.z)<520&&Math.abs(Math.abs(laneOff(r,c.dir,l))-po.d)<95)continue;
           c.lane=l;c.held=0;break}}}
       else c.held=0;
-      want=Math.min(want,Math.max(0,lv+(gap-230)*1.3))}
+      want=Math.min(want,Math.max(0,lv+(gap-270)*1.3))}
     else c.held=0;
     if(c.mode=='r'){
       const r=roads[c.ri],e=c.dir>0?1:0,ds=c.dir>0?r.len-c.s:c.s,q=endJ.get(c.ri*2+e);
@@ -734,21 +736,23 @@ function updateTraffic(dt){tdt=dt;
       }
     }
     if(c.wait>0){c.wait-=dt;want=0}
-    c.v+=clamp(want-c.v,-950*dt,330*dt);if(c.v<0)c.v=0;
+    c.v+=clamp(want-c.v,-950*dt,330*dt);if(c.v<0)c.v=0;const ox=c.x,oz=c.z;
     if(c.mode=='r'){const r=roads[c.ri];c.s=clamp(c.s+c.v*dt*c.dir,0,r.len);carOnRoad(c)}
     else{c.u+=c.v*dt/c.jl;
       if(c.u>=1){const s=c.to;c.q.inside--;Object.assign(c,{mode:'r',ri:s.ri,dir:s.dir,lane:s.lane,s:s.s,k:s.k,q:null,to:null,off:undefined});carOnRoad(c)}
       else{const u=c.u,w=1-u;c.x=w*w*c.p0[0]+2*w*u*c.pc[0]+u*u*c.p2[0];c.z=w*w*c.p0[1]+2*w*u*c.pc[1]+u*u*c.p2[1];c.y=c.jy;
         c.h=Math.atan2(w*(c.pc[0]-c.p0[0])+u*(c.p2[0]-c.pc[0]),w*(c.pc[1]-c.p0[1])+u*(c.p2[1]-c.pc[1]))}}
+    // the body turns towards the way it is really moving, a little at a time: round a bend, across a junction, into another lane
+    {const mx=c.x-ox,mz=c.z-oz;if(c.hd===undefined)c.hd=c.h;if(mx*mx+mz*mz>0.04)c.hd+=clamp(angd(Math.atan2(mx,mz),c.hd)*Math.min(1,dt*5),-2.2*dt,2.2*dt)}
     // the player runs into it: both stop short
-    const dx=me.x-c.x,dz=me.z-c.z,al=dx*Math.sin(c.h)+dz*Math.cos(c.h),la=dx*Math.cos(c.h)-dz*Math.sin(c.h);
+    const dx=me.x-c.x,dz=me.z-c.z,al=dx*Math.sin(c.hd)+dz*Math.cos(c.hd),la=dx*Math.cos(c.hd)-dz*Math.sin(c.hd);
     if(Math.abs(al)<150&&Math.abs(la)<66&&!me.air){const sp=Math.hypot(me.vx,me.vz);if(sp>260)boom(Math.min(1,sp/900));
       const l=Math.hypot(dx,dz)||1;me.x+=dx/l*14;me.z+=dz/l*14;if(sp>60){me.vx*=-0.25;me.vz*=-0.25}c.v=0;c.wait=1.2}
   }
 }
 // a car in the scene: three boxes with upright sides, the faces towards the camera only
 function carBox(c,y0,y1,hl,hw,off,ms,mt,bd){
-  const fx=Math.sin(c.h),fz=Math.cos(c.h),cx=c.x+fx*off,cz=c.z+fz*off,P=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[cx+fx*hl*a+fz*hw*b,cz+fz*hl*a-fx*hw*b]);
+  const fx=Math.sin(c.hd),fz=Math.cos(c.hd),cx=c.x+fx*off,cz=c.z+fz*off,P=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[cx+fx*hl*a+fz*hw*b,cz+fz*hl*a-fx*hw*b]);
   for(let k=0;k<4;k++){const j=(k+1)&3,[ax,az]=P[k],[bx,bz]=P[j],ex=bx-ax,ez=bz-az;
     if((ex*(cz-az)-ez*(cx-ax))*(ex*(cam.z-az)-ez*(cam.x-ax))>=0)continue;
     poly([toCam(ax,c.y+y0,az),toCam(bx,c.y+y0,bz),toCam(bx,c.y+y1,bz),toCam(ax,c.y+y1,az)],col(ms,bd,k&1))}
@@ -756,7 +760,7 @@ function carBox(c,y0,y1,hl,hw,off,ms,mt,bd){
 }
 function drawTraffic(c,z){
   const bd=bandOf(z);carBox(c,0,12,70,34,0,12,-1,bd);carBox(c,9,34,82,35,0,c.m,c.m,bd);if(bd<4)carBox(c,34,56,36,30,-10,12,c.m,bd);
-  if(bd>2)return;const fx=Math.sin(c.h),fz=Math.cos(c.h),back=(cam.x-c.x)*fx+(cam.z-c.z)*fz<0,e=back?-83:83,lc=back?col(10,0,0):col(13,0,0);
+  if(bd>2)return;const fx=Math.sin(c.hd),fz=Math.cos(c.hd),back=(cam.x-c.x)*fx+(cam.z-c.z)*fz<0,e=back?-83:83,lc=back?col(10,0,0):col(13,0,0);
   for(const sd of[-1,1]){const v=toCam(c.x+fx*e+fz*27*sd,c.y+27,c.z+fz*e-fx*27*sd);if(v[2]<NEAR)continue;const p=proj(v),x=Math.round(p[0]),y=Math.round(p[1]);put(x,y,lc);if(!bd){put(x+1,y,lc);put(x,y+1,lc);put(x+1,y+1,lc)}}
 }
 

@@ -224,6 +224,7 @@ Traffic is not stored. Cars are made near the player, out of sight, and removed 
 | Speed | The least of: the road's speed (about 45 km/h in the city, 58 on a country road, 65 on a wider one, a little different for each driver); what the bend ahead allows; what the car or player in front allows; what stopping at the line needs |
 | What is in front | The nearest car, or the player, straight ahead within 220 units plus 1.4 s of travel and within about 62 units either side |
 | Lane change | Held up for 1.2 s on a road with more than one lane each way, a car moves to the next lane if no car is alongside in it |
+| Steering | A car moves sideways only as fast as 0.8 of its forward speed (150 units a second at most), so it steers into a lane and cannot slide across. Part way across, it may creep past what held it up. Its body turns towards the way it is really moving, at 2.2 radians a second at most |
 | Signals | A car stops at the line on red, and on amber unless it is within 140 units. It also waits if the lane it will leave by is blocked at its start |
 | Junction without signals | One car at a time |
 | Way out | Chosen at random from the other roads; at a dead end, back the way it came |
