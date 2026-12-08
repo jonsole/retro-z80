@@ -246,7 +246,8 @@ Pedestrians, suspects and ordinary cars are not stored. The game makes them near
 | Rule | Value |
 |---|---|
 | Pedestrians alive at once | 36, on city pavements within 6,500 units |
-| Where a pedestrian crosses | Across a road's mouth at a signalled junction, 72 units back from the mouth, while that road's light is red |
+| Where a pedestrian crosses | Across a road's mouth at a signalled junction, 72 units inside the mouth, while that road's light is red |
+| Crossing markings | White stripes along the road, 40 to 104 units inside the mouth, behind the stop line. One stripe per 80 units of width, drawn within 3,200 units. Not stored: worked out from the junction's arms |
 | Refuelling | Within 330 units of a station and slower than 60 units/s |
 | Default city | A loose 5 × 5 grid of junctions 2,300 units apart inside the inner ring; the middle row and column have four lanes |
 

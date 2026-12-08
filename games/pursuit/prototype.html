@@ -525,10 +525,13 @@ function drawJunction(o){const z=toCam(o.x,o.y,o.z)[2];if(z<-1000||z>FAR)return;
   for(let k=0;k<n;k++)poly([C,V[k],V[(k+1)%n]],tar);
   if(o.sig&&z<4600)for(const a of o.arms){const w=a.hw-20,y=o.y+5,x0=a.mx-a.dx*6,z0=a.mz-a.dz*6,x1=a.mx-a.dx*24,z1=a.mz-a.dz*24;   // the stop line across the lanes that come in
     poly([toCam(x0,y,z0),toCam(x0+a.rx*w,y,z0+a.rz*w),toCam(x1+a.rx*w,y,z1+a.rz*w),toCam(x1,y,z1)],col(14,bd,0))}
+  if(o.sig&&z<3200)for(const a of o.arms){const w=a.hw-24,n=Math.max(2,Math.round(w/40)),st=2*w/n,y=o.y+5,x0=a.mx-a.dx*ZEB0,z0=a.mz-a.dz*ZEB0,x1=a.mx-a.dx*ZEB1,z1=a.mz-a.dz*ZEB1;   // the crossing: stripes just inside the mouth, in line with the pavement of the road that crosses
+    for(let k=0;k<n;k++){const u=-w+k*st+st*0.25,v=u+st*0.5;poly([toCam(x0+a.rx*u,y,z0+a.rz*u),toCam(x0+a.rx*v,y,z0+a.rz*v),toCam(x1+a.rx*v,y,z1+a.rz*v),toCam(x1+a.rx*u,y,z1+a.rz*u)],col(14,bd,0))}}
   if(z>4600)return;
   const A=O.map(v=>toCam(v.ax,o.y+5,v.az)),B=O.map(v=>toCam(v.bx,o.y+5,v.bz)),wh=col(14,bd,0);
   for(let k=0;k<n;k++){const j=(k+1)%n;if(O[k].k)poly([A[k],B[k],B[j],A[j]],wh)}     // the edge line carries on round the corner
 }
+const ZEB0=40,ZEB1=104;
 let stamp=0;const jst=[];
 function render(){
   cs=Math.cos(cam.yaw);sn=Math.sin(cam.yaw);PIT=F*Math.tan(cam.pit);
@@ -543,10 +546,10 @@ function render(){
     const x0=ORG+i*T,z0=ORG+j*T,x1=x0+T,z1=z0+T,cc=toCam(x0+T/2,gv(i,j),z0+T/2);
     if(cc[2]<-T||cc[2]>FAR||Math.abs(cc[0])>(cc[2]+T)*0.75+T)continue;
     const c=cells[j*NG+i],A=toCam(x0,gv(i,j),z0),B=toCam(x1,gv(i+1,j),z0),C=toCam(x1,gv(i+1,j+1),z1),D=toCam(x0,gv(i,j+1),z1);
-    items.push({k:Math.max(A[2],B[2],C[2],D[2])+600,f:0,c,A,B,C,D,bd:bandOf(cc[2]),m:c.z?16:(i+j)&1?3:0});
+    items.push({k:Math.max(A[2],B[2],C[2],D[2])+1400,f:0,c,A,B,C,D,bd:bandOf(cc[2]),m:c.z?16:(i+j)&1?3:0});
     for(const s of c.segs)if(s.st!==stamp){s.st=stamp;items.push({k:Math.max(toCam(s.a.x,s.a.y,s.a.z)[2],toCam(s.b.x,s.b.y,s.b.z)[2])+150,f:1,o:s})}
     for(const o of c.things){const z=toCam(o.x,o.y,o.z)[2];
-      if(o.t=='c')items.push({k:Math.max(...o.Q.map(v=>toCam(v[0],o.y,v[1])[2])),f:3,o});else if(o.t!='j')items.push({k:z,f:3,o});else if(jst[o.pk]!==stamp){jst[o.pk]=stamp;items.push({k:z+o.r,f:2,o})}}}
+      if(o.t=='c')items.push({k:Math.max(...o.Q.map(v=>toCam(v[0],o.y,v[1])[2])),f:3,o});else if(o.t!='j')items.push({k:z,f:3,o});else if(jst[o.pk]!==stamp){jst[o.pk]=stamp;items.push({k:z+Math.min(o.r,700),f:2,o})}}}
   for(const c of cars){const v=toCam(c.x,c.y,c.z);if(v[2]>NEAR+90&&v[2]<FAR&&Math.abs(v[0])<v[2]+300)items.push({k:v[2],f:4,o:c})}
   for(const p of peds){const v=toCam(p.x,p.y,p.z);if(v[2]>NEAR+20&&v[2]<4200&&Math.abs(v[0])<v[2]+100)items.push({k:v[2]-40,f:5,o:p})}
   items.sort((a,b)=>b.k-a.k);
