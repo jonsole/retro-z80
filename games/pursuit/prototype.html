@@ -63,6 +63,7 @@ kbd{font:12px "Press Start 2P",monospace;background:var(--panel);border:1px soli
 <div class="stage">
   <div class="bezel">
     <canvas id="scr" width="720" height="576" tabindex="0" aria-label="Game screen"></canvas>
+    <pre id="bud" hidden style="margin:8px 0 0;padding:10px 12px;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;background:#0b0718;color:#d8d4e8;border:1px solid #3a2f55;overflow-x:auto">Measuring…</pre>
     <div class="touch" aria-hidden="true">
       <div><button data-k="left">◀</button><button data-k="right">▶</button></div>
       <div><button data-k="down">▼</button><button data-k="up">▲</button></div>
@@ -101,6 +102,7 @@ kbd{font:12px "Press Start 2P",monospace;background:var(--panel);border:1px soli
       <dt><kbd>↓</kbd> or <kbd>A</kbd></dt><dd>Brake, then reverse</dd>
       <dt><kbd>Space</kbd></dt><dd>Handbrake: the back slides out</dd>
       <dt><kbd>R</kbd></dt><dd>Back onto the road; <kbd>M</kbd> sound</dd>
+      <dt><kbd>B</kbd></dt><dd>Frame budget: what each kind of object costs</dd>
       <dt><kbd>E</kbd></dt><dd>Edit the map</dd>
     </dl>
   </section>
@@ -421,19 +423,24 @@ for(let y=0;y<140;y++){const t=y/139,a=rgb('#0b0730'),b=rgb('#7a2a6a'),c=rgb('#f
 const SKYC=u32(rgb('#33264f'));
 
 // ------------------------------------------------------------ polygon fill (one flat colour, top-left rule) and line
-function fill(p,c){
+// ------------------------------------------------------------ the budget: what a frame asks of the Z80 and the rasteriser, by kind of object
+const KINDS=['sort','land','road','junction','building','car','person','tree','lamp','signal','other','player'],SPRK={car:1,person:1,tree:1,lamp:1,signal:1,player:1};
+const mk=()=>Object.fromEntries(KINDS.map(k=>[k,{v:0,t:0,px:0,ln:0,n:0}]));
+let BUD=mk(),ST=BUD.sort,sb0=1e9,sb1=-1,budOn=false,budSum=mk(),budN=0,budLine=0,budOver=0,budSpr=0,sprBox=[];
+const kind=k=>{ST=BUD[k]};
+function fill(p,c){ST.t+=p.length-2;
   let y0=1e9,y1=-1e9;for(const q of p){if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1]}
   const ya=Math.max(0,Math.ceil(y0-0.5)),yb=Math.min(H-1,Math.ceil(y1-0.5)-1),n=p.length;
   for(let y=ya;y<=yb;y++){const sy=y+0.5;let xl=1e9,xr=-1e9;
     for(let i=0;i<n;i++){const a=p[i],b=p[(i+1)%n];
       if((a[1]<=sy&&b[1]>sy)||(b[1]<=sy&&a[1]>sy)){const x=a[0]+(sy-a[1])*(b[0]-a[0])/(b[1]-a[1]);if(x<xl)xl=x;if(x>xr)xr=x}}
     const xa=Math.max(0,Math.ceil(xl-0.5)),xb=Math.min(W-1,Math.ceil(xr-0.5)-1);
-    if(xa<=xb)buf.fill(c,y*W+xa,y*W+xb+1)}
+    if(xa<=xb){buf.fill(c,y*W+xa,y*W+xb+1);ST.px+=xb-xa+1;if(y<sb0)sb0=y;if(y>sb1)sb1=y}}
 }
 
 // ------------------------------------------------------------ the camera: yaw and pitch, near clip, projection
 let cam={x:0,y:0,z:0,yaw:0,pit:0},cs=1,sn=0,PIT=0;
-const toCam=(x,y,z)=>{const dx=x-cam.x,dy=y-cam.y,dz=z-cam.z,z1=sn*dx+cs*dz;return[cs*dx-sn*dz,dy,z1]};
+const toCam=(x,y,z)=>{ST.v++;const dx=x-cam.x,dy=y-cam.y,dz=z-cam.z,z1=sn*dx+cs*dz;return[cs*dx-sn*dz,dy,z1]};
 const proj=v=>[SCX+F*v[0]/v[2],SCY+PIT-F*v[1]/v[2]];
 function clipNear(p){const q=[];for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];
   if(a[2]>=NEAR)q.push(a);
@@ -444,7 +451,7 @@ const quad=(a,b,c,d,k)=>poly([toCam(...a),toCam(...b),toCam(...c),toCam(...d)],k
 function line(a,b,c){
   if(a[2]<NEAR||b[2]<NEAR)return;
   let[x0,y0]=proj(a),[x1,y1]=proj(b);x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);
-  const dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,n=Math.max(dx,dy);if(n>600)return;
+  const dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,n=Math.max(dx,dy);if(n>600)return;ST.ln++;{const lo=Math.max(0,Math.min(y0,y1)),hi=Math.min(H-1,Math.max(y0,y1));if(lo<=hi){if(lo<sb0)sb0=lo;if(hi>sb1)sb1=hi}}
   let e=(dx>dy?dx:-dy)/2;
   for(let i=0;i<=n;i++){if(x0>=0&&x0<W&&y0>=0&&y0<H)buf[y0*W+x0]=c;const e2=e;if(e2>-dx){e-=dy;x0+=sx}if(e2<dy){e+=dx;y0+=sy}}
 }
@@ -455,7 +462,7 @@ const strip=(a,b,o0,o1,c,up)=>quad([a.x+a.rx*o0,a.y+up,a.z+a.rz*o0],[a.x+a.rx*o1
 function dashed(a,b,c,per){
   if(a[2]<NEAR||b[2]<NEAR)return;
   let[x0,y0]=proj(a),[x1,y1]=proj(b);x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);
-  const dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,n=Math.max(dx,dy);if(n>900)return;
+  const dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,n=Math.max(dx,dy);if(n>900)return;ST.ln++;
   let e=(dx>dy?dx:-dy)/2;
   for(let i=0;i<=n;i++){if(i%per<per>>1&&x0>=0&&x0<W&&y0>=0&&y0<H)buf[y0*W+x0]=c;const e2=e;if(e2>-dx){e-=dy;x0+=sx}if(e2<dy){e+=dx;y0+=sy}}
 }
@@ -483,7 +490,7 @@ function cornerBld(o,bd){
     if(bd>2||k>=o.st)continue;
     for(let n=1,y=o.top-110;n<=12&&y>o.y+100;n++,y-=130)if((o.top+n*7+k)%5)dashed(toCam(ax,y,az),toCam(bx,y,bz),lit,bd?4:6)}
 }
-const put=(x,y,c)=>{if(x>=0&&x<W&&y>=0&&y<H)buf[y*W+x]=c};
+const put=(x,y,c)=>{if(x>=0&&x<W&&y>=0&&y<H){buf[y*W+x]=c;if(y<sb0)sb0=y;if(y>sb1)sb1=y}};
 function signal(o,c,bd){if(bd>2)return;const dk=col(12,bd,0),top=toCam(o.x,o.y+225,o.z),mid=toCam(o.x,o.y+150,o.z);line(c,mid,dk);
   const p=proj(top),b=proj(mid),x=Math.round(p[0]),y0=Math.round(p[1]),y1=Math.round(b[1]),r=Math.max(0,Math.round((y1-y0)/9));
   for(let y=y0;y<=y1;y++)for(let i=-r-1;i<=r+1;i++)put(x+i,y,dk);
@@ -497,7 +504,7 @@ function drawSeg(s){
   const{a,b,r}=s,hw=r.hw,z=toCam((a.x+b.x)/2,a.y,(a.z+b.z)/2)[2];if(z<-400||z>FAR+400)return;const bd=bandOf(z);
   const vg=s.city?col(16,bd,2):col(15,bd,0),vw=s.city?PAVE:VERGE;
   strip(a,b,-hw-vw,-hw+4,vg,2);strip(a,b,hw-4,hw+vw,vg,2);strip(a,b,-hw,hw,col(1,bd,0),4);
-  if(s.f[0]||s.f[1])frontage(s,bd);
+  if(s.f[0]||s.f[1]){kind('building');frontage(s,bd);kind('road')}
   if(z>4600)return;
   const wh=col(14,bd,0),ye=col(2,bd,0),n=r.lanes;
   strip(a,b,-hw+10,-hw+20,wh,5);strip(a,b,hw-20,hw-10,wh,5);
@@ -535,6 +542,7 @@ const ZEB0=40,ZEB1=104;
 let stamp=0;const jst=[];
 function render(){
   cs=Math.cos(cam.yaw);sn=Math.sin(cam.yaw);PIT=F*Math.tan(cam.pit);
+  BUD=mk();kind('sort');sprBox.length=0;
   const hz=clamp(Math.round(SCY+F*Math.tan(cam.pit)),0,H);
   buf.fill(0,0,hz*W);buf.fill(col(0,4,0),hz*W);
   // one list for the frame: land cells, road pieces, junctions and everything that stands up, each with a depth,
@@ -554,13 +562,45 @@ function render(){
   for(const p of peds){const v=toCam(p.x,p.y,p.z);if(v[2]>NEAR+20&&v[2]<4200&&Math.abs(v[0])<v[2]+100)items.push({k:v[2]-40,f:5,o:p})}
   items.sort((a,b)=>b.k-a.k);
   for(const it of items){
+    const k=it.f==0?'land':it.f==1?'road':it.f==2?'junction':it.f==4?'car':it.f==5?'person':({c:'building',t:'tree',l:'lamp',s:'signal'})[it.o.t]||'other';
+    kind(k);ST.n++;sb0=1e9;sb1=-1;
     if(it.f==0){poly([it.A,it.B,it.C],col(it.m,it.bd,it.c.s1));poly([it.A,it.C,it.D],col(it.m,it.bd,it.c.s2))}
-    else if(it.f==1)drawSeg(it.o);else if(it.f==2)drawJunction(it.o);else if(it.f==4)drawTraffic(it.o,it.k);else if(it.f==5)drawPed(it.o,it.k);else drawThing(it.o)}
+    else if(it.f==1)drawSeg(it.o);else if(it.f==2)drawJunction(it.o);else if(it.f==4)drawTraffic(it.o,it.k);else if(it.f==5)drawPed(it.o,it.k);else drawThing(it.o);
+    if(SPRK[k]&&sb1>=sb0)sprBox.push(sb0,sb1)}
+  kind('sort');
   // compose: the palette, the sky gradient (the copper's work) and the far hills behind colour 0
   const off=Math.floor(((cam.yaw/(2*Math.PI))%1+1)%1*SW);
   for(let y=0;y<H;y++){const sr=skyRow[clamp(y-hz+139,0,139)];for(let x=0;x<W;x++){const i=y*W+x,v=buf[i];
     out[i]=v?pal[v]:(hz-1-y<skyH[(x+off)%SW]?SKYC:sr)}}
   lctx.putImageData(img,0,0);ctx.imageSmoothingEnabled=false;ctx.drawImage(lo,0,0,W*2,H*2);
+}
+
+// the budget panel: averages over half a second. The Z80 figures are estimates from the specs' timings:
+// a vertex through the geometry unit about 244 T-states, a triangle handed to the rasteriser about 200 (assumed), a 50 Hz frame 400,000.
+// The rasteriser takes about 1.5 us to set a triangle up and fills 25 million pixels a second.
+function budget(){
+  // sprites: how many of the things that could be sprites share a screen line
+  const cnt=new Uint8Array(H);for(let i=0;i<sprBox.length;i+=2)for(let y=sprBox[i];y<=sprBox[i+1];y++)cnt[y]++;
+  let mx=0,over=0;for(let y=0;y<H;y++){if(cnt[y]>mx)mx=cnt[y];if(cnt[y]>8)over++}
+  for(const k of KINDS)for(const f in BUD[k])budSum[k][f]+=BUD[k][f];
+  budLine=Math.max(budLine,mx);budOver+=over;budSpr+=sprBox.length/2;budN++;
+  if(budN<(pace.checked?12:30))return;
+  const R={};let tot={v:0,t:0,px:0,ln:0,n:0};for(const k of KINDS){R[k]={};for(const f in budSum[k]){R[k][f]=budSum[k][f]/budN;tot[f]+=R[k][f]}}
+  const cpu=tot.v*244+tot.t*200,ras=tot.t*1.5e-6+tot.px/25e6;
+  let sv=0,st=0;for(const k in SPRK){sv+=R[k].v;st+=R[k].t}
+  const cpu2=cpu-(sv*244+st*200)+(budSpr/budN)*(244+120);
+  const res={kinds:R,total:tot,cpuT:cpu,cpuFrames:cpu/4e5,rasterMs:ras*1000,sprites:budSpr/budN,maxOnLine:budLine,linesOver8:budOver/budN,cpuFramesWithSprites:cpu2/4e5};
+  window.pursuitBudget=res;
+  if(budOn){const f=(x,w)=>String(Math.round(x)).padStart(w,' ');
+    let o='kind       items  vertices triangles   pixels  lines\n';
+    for(const k of KINDS){const r=R[k];o+=k.padEnd(10,' ')+f(r.n,6)+f(r.v,10)+f(r.t,10)+f(r.px,9)+f(r.ln,7)+'\n'}
+    o+='total     '+f(tot.n,6)+f(tot.v,10)+f(tot.t,10)+f(tot.px,9)+f(tot.ln,7)+'\n\n';
+    o+='Z80 work (estimate): '+Math.round(cpu/1000)+',000 T-states = '+(cpu/4e5).toFixed(1)+' frames at 50 Hz, about '+(50/Math.max(1,Math.ceil(cpu/4e5))).toFixed(1)+' fps\n';
+    o+='Rasteriser (estimate): '+(ras*1000).toFixed(1)+' ms of a 20 ms frame\n';
+    o+='If cars, people, trees, lamps, signals and the player were sprites: '+f(budSpr/budN,0)+' sprites, at most '+budLine+' on one line, '+f(budOver/budN,0)+' lines with more than 8\n';
+    o+='Z80 work with those as sprites (estimate): '+(cpu2/4e5).toFixed(1)+' frames, about '+(50/Math.max(1,Math.ceil(cpu2/4e5))).toFixed(1)+' fps';
+    document.getElementById('bud').textContent=o}
+  budSum=mk();budN=0;budLine=0;budOver=0;budSpr=0;
 }
 
 // ------------------------------------------------------------ the car: a low-poly wedge, drawn at full resolution
@@ -596,7 +636,8 @@ function drawCar(){
   const CS=0.8,pt=p=>{const d=dir(p[0]*CS,p[1]*CS-2+me.bob,p[2]*CS);return toCam(me.x+d[0],me.y+d[1],me.z+d[2])};
   const scr=v=>[2*(SCX+F*v[0]/v[2]),2*(SCY+PIT-F*v[1]/v[2])];
   ctx.save();ctx.beginPath();ctx.rect(0,0,W*2,H*2);ctx.clip();
-  const path=(q,c)=>{ctx.beginPath();q.forEach((v,i)=>{const s=scr(v);i?ctx.lineTo(s[0],s[1]):ctx.moveTo(s[0],s[1])});ctx.closePath();ctx.fillStyle=c;ctx.fill()};
+  kind('player');ST.n++;sb0=1e9;sb1=-1;
+  const path=(q,c)=>{ST.t+=q.length-2;for(const v of q){const y=Math.round(SCY+PIT-F*v[1]/v[2]);if(y<sb0)sb0=y;if(y>sb1)sb1=y}ctx.beginPath();q.forEach((v,i)=>{const s=scr(v);i?ctx.lineTo(s[0],s[1]):ctx.moveTo(s[0],s[1])});ctx.closePath();ctx.fillStyle=c;ctx.fill()};
   // its shadow on the ground under it
   const sh=[[-40,-86],[40,-86],[40,86],[-40,86]].map(([a,b])=>{const x=me.x+a*ch+b*shh,z=me.z-a*shh+b*ch;return toCam(x,groundY(x,z)+5,z)});
   if(sh.every(v=>v[2]>NEAR))path(sh,'rgba(6,4,14,0.5)');
@@ -930,6 +971,7 @@ addEventListener('keydown',e=>{
   if(game.over){if(game.overT<=0){newGame();reset()}return}
   if(e.code=='KeyE')setEdit(true);
   if(MAP[e.code]){K[MAP[e.code]]=true;e.preventDefault()}
+  if(e.code=='KeyB'){budOn=!budOn;document.getElementById('bud').hidden=!budOn}
   if(e.code=='KeyM')muted=!muted;if(e.code=='KeyR')reset()});
 addEventListener('keyup',e=>{if(MAP[e.code])K[MAP[e.code]]=false});
 addEventListener('blur',()=>{for(const k in K)K[k]=false});
@@ -1098,7 +1140,7 @@ function frame(now){
   t+=dt;if(noteT>0)noteT-=dt;
   for(let k=0;k<2;k++)updateMe(dt/2);
   updateTraffic(dt);updatePeds(dt);updateGame(dt);
-  updateCam(dt);render();drawCar();hud();sound();
+  updateCam(dt);render();drawCar();if(sb1>=sb0)sprBox.push(Math.max(0,sb0),Math.min(H-1,sb1));kind('sort');budget();hud();sound();
 }
 document.fonts.load('16px "Press Start 2P"').finally(()=>requestAnimationFrame(frame));
 }
