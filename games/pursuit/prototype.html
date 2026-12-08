@@ -58,7 +58,7 @@ kbd{font:12px "Press Start 2P",monospace;background:var(--panel);border:1px soli
 <body>
 <header>
   <h1>Red Pursuit</h1>
-  <p>Stage 3: traffic. A city of wide roads and high-rise blocks, open country around it, other cars on the roads, and an editor to reshape the map.</p>
+  <p>Find the suspects among the traffic and stop them, without wrecking your car, running dry or hitting anyone else.</p>
 </header>
 <div class="stage">
   <div class="bezel">
@@ -117,16 +117,14 @@ kbd{font:12px "Press Start 2P",monospace;background:var(--panel);border:1px soli
     </ul>
   </section>
   <section>
-    <h2>What to try</h2>
+    <h2>How to play</h2>
     <ul>
-      <li>Lift off or brake before a tight bend: at speed the car runs wide and slides.</li>
-      <li>Take a crest flat out and the car leaves the ground.</li>
-      <li>Grass has half the grip and slows you down.</li>
-      <li>The ring round the city has six lanes, the streets inside it four, and the country roads two.</li>
-      <li>Other cars keep to the left, slow for bends, queue behind each other and behind you, wait at red lights and turn at junctions.</li>
-      <li>City junctions have traffic signals and stop lines. Nothing makes you stop at them.</li>
-      <li>Buildings and trees stop the car.</li>
-    </ul>
+      <li>The panel shows how far the nearest suspect is and which way. Suspects flash orange on the map and carry a flashing marker.</li>
+      <li>Stop a suspect by ramming it three times, or by boxing it in until it gives up. Stop them all to bring on the next wave.</li>
+      <li>A suspect that sees you runs: faster, through red lights.</li>
+      <li>Hitting an ordinary car costs 100 points, a pedestrian 500. Every crash adds damage; a wrecked car is one of your three gone.</li>
+      <li>Fuel runs down as you drive. Stop at a petrol station (yellow squares on the map) to fill up.</li>
+      </ul>
   </section>
   <section>
     <h2>Built for retro-z80</h2>
@@ -170,7 +168,7 @@ const H0=(x,z)=>170*Math.sin(x/5200+1)*Math.cos(z/4700)+80*Math.sin((x+z)/3100)+
 // ------------------------------------------------------------ the world as the editor keeps it: junction nodes, and roads from node to node
 // src = {nodes:[{x,z}], roads:[{a,b,lanes,name,via:[{x,z}]}]}. build() turns it into what the game drives on,
 // rounded to the numbers the Z80 file holds (see world-format.md), so the browser drives exactly what the machine will load.
-const NAMES=['Harbour Way','Mill Lane','Quarry Road','Beacon Hill','Old Ferry Road','Tanner Street','Kiln Lane','Orchard Rise','Saltmarsh Road','Foundry Street','Heron Bank','Windmill Road','Chapel Row','Copper Lane','Marsh Gate','Lantern Street','Ropewalk','Fenner Avenue','Coldharbour Lane','Drovers Way'];
+const NAMES=['Harbour Way','Mill Lane','Quarry Road','Beacon Hill','Old Ferry Road','Tanner Street','Kiln Lane','Orchard Rise','Saltmarsh Road','Foundry Street','Heron Bank','Windmill Road','Chapel Row','Copper Lane','Marsh Gate','Lantern Street','Ropewalk','Fenner Avenue','Coldharbour Lane','Drovers Way','Pilot Street','Anchor Row','Cutler Lane','Bellfounder Street','Tollgate Road','Weavers Walk','Gasworks Lane','Cooper Street','Exchange Row','Mercer Street','Paviors Lane','Chandlers Yard','Station Approach','Canal Street','Brewhouse Lane','Assembly Row','Cornmarket','Glasshouse Street','Wharf Road','Saddlers Row','Printers Lane','Ironmonger Row','Signal Street','Reservoir Road','Lime Kiln Road','Viaduct Street','Customs Row','Garrison Lane','Pump Street','Threadneedle Row'];
 const EDGE=23500,MAXN=255,MAXR=255;
 function defaultWorld(){
   seed=4711;
@@ -182,10 +180,15 @@ function defaultWorld(){
   for(let k=0;k<5;k++){const a=k/5*2*Math.PI+0.3,A=near(oc,a),B=near(ic,a+0.35*(rnd()<0.5?1:-1));links.push([node(on,oc,A),node(inn,ic,B),(rnd()*2-1)*1100])}
   const ringRoads=(c,m,lanes)=>{const ks=[...m.keys()].sort((p,q)=>p-q);ks.forEach((k,i)=>{const e=ks[(i+1)%ks.length],via=[];
     for(let j=(k+1)%c.length;j!=e;j=(j+1)%c.length)via.push({...c[j]});rds.push({a:m.get(k),b:m.get(e),lanes,via})})};
-  // the city centre: two junctions joined by an avenue, and four streets out to the inner ring
-  const c1=nodes.push({x:-1600,z:700})-1,c2=nodes.push({x:1700,z:-800})-1,sp=[[1,c2],[3,c2],[6,c1],[8,c1]].map(([i,c])=>[node(inn,ic,i),c]);
+  // the city centre: a loose grid of streets inside the ring, the middle row and column four lanes wide, with a street out to the ring from most of its corners
+  const gn=new Map(),cnt=new Map(),add=(a,b,lanes)=>{rds.push({a,b,lanes,via:[]});cnt.set(a,(cnt.get(a)||0)+1);cnt.set(b,(cnt.get(b)||0)+1)};
+  for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const x=i*2300+(rnd()*2-1)*240+j*150,z=j*2300+(rnd()*2-1)*240-i*150;if(Math.hypot(x,z)<5300)gn.set(i+','+j,nodes.push({x:Math.round(x),z:Math.round(z)})-1)}
+  for(const[k,n]of gn){const[i,j]=k.split(',').map(Number);for(const[di,dj]of[[1,0],[0,1]]){const o=gn.get((i+di)+','+(j+dj));if(o!==undefined)add(n,o,(di?j:i)==0?2:1)}}
+  for(const[,b]of links)cnt.set(b,(cnt.get(b)||0)+1);
+  for(let i=0;i<ic.length;i++){const rn=node(inn,ic,i);if((cnt.get(rn)||0)>=2)continue;let best=-1,bd=4600;
+    for(const g of gn.values()){const d=Math.hypot(nodes[g].x-ic[i].x,nodes[g].z-ic[i].z);if(d<bd&&(cnt.get(g)||0)<4){bd=d;best=g}}
+    if(best>=0)add(rn,best,1)}
   ringRoads(oc,on,1);ringRoads(ic,inn,3);
-  rds.push({a:c1,b:c2,lanes:2,via:[]});for(const[a,b]of sp)rds.push({a,b,lanes:2,via:[]});
   for(const[a,b,bend]of links){const A=nodes[a],B=nodes[b],l=Math.hypot(B.x-A.x,B.z-A.z);
     rds.push({a,b,lanes:1,via:[{x:Math.round((A.x+B.x)/2+(B.z-A.z)/l*bend),z:Math.round((A.z+B.z)/2-(B.x-A.x)/l*bend)}]})}
   rds.forEach((r,i)=>r.name=NAMES[i%NAMES.length]);
@@ -207,7 +210,10 @@ const zoneOf=(i,j)=>i<0||j<0||i>=NG||j>=NG?0:src.zones[j].charCodeAt(i)-48;
 const zoneAt=(x,z)=>zoneOf(Math.floor((x-ORG)/T),Math.floor((z-ORG)/T));
 function setZone(i,j,v){if(i<0||j<0||i>=NG||j>=NG||zoneOf(i,j)==v)return false;const t=src.zones[j];src.zones[j]=t.slice(0,i)+v+t.slice(i+1);return true}
 
-let src=null,roads=[],junctions=[],cells=[];
+let src=null,roads=[],junctions=[],cells=[],stations=[],worksAt=[];
+const game={score:0,lives:3,fuel:1,dmg:0,wave:0,left:0,need:0,over:false,overT:0,msg:'',msgT:0,msgC:'#ffd27a',dry:0,next:0};
+const peds=[],NPEDS=36;
+
 const G=new Float32Array((NG+1)*(NG+1));
 const ctlOf=r=>[src.nodes[r.a],...r.via,src.nodes[r.b]];
 const HW=l=>[190,190,340,490][l]||190,PAVE=110,VERGE=46,DEPTH=300;
@@ -350,11 +356,22 @@ function buildLand(){
       c.things.push(o);(q.corn=q.corn||[]).push(o);
       addTo(Math.min(...Q.map(v=>v[0])),Math.min(...Q.map(v=>v[1])),Math.max(...Q.map(v=>v[0])),Math.max(...Q.map(v=>v[1])),0,cl=>cl.blds.push(Q))});
     if(q.sig)for(const a of q.arms){const x=snap(a.mx+a.rx*(a.hw+36)),z=snap(a.mz+a.rz*(a.hw+36)),c=cellOf(x,z);if(c)c.things.push({t:'s',x,z,y:q.y+2,dx:a.dx,dz:a.dz,q,g:a.g})}}
+  // petrol stations beside country roads, well apart; roadworks in the outside lane of a few wide city roads
+  stations=[];worksAt=[];
+  {const cand=[];for(const r of roads)r.pts.forEach((p,k)=>{if(p.city||k<4||k>r.pts.length-5||k%4)return;const d=r.hw+VERGE+190,x=snap(p.x+p.rx*d),z=snap(p.z+p.rz*d);
+      if(Math.abs(x)>EDGE-400||Math.abs(z)>EDGE-400||zoneAt(x,z)||nearJ(x,z,700))return;const rd=roadAt(x,z);if(rd&&rd.d<rd.hw+VERGE+120)return;
+      cand.push({t:'f',x,z,y:p.y,a:Math.round(Math.atan2(r.pts[k+1].x-p.x,r.pts[k+1].z-p.z)/(2*Math.PI)*256)&255})});
+    for(let n=0;n<5&&cand.length;n++){let best=null,bs=-1;for(const c of cand){const sc=stations.length?Math.min(...stations.map(f=>Math.hypot(f.x-c.x,f.z-c.z))):1e6-Math.hypot(c.x,c.z);if(sc>bs){bs=sc;best=c}}
+      if(stations.length&&bs<5000)break;stations.push(best);const cl=cellOf(best.x,best.z);cl.things.push(best)}
+    for(const f of stations)addTo(f.x,f.z,f.x,f.z,300,c=>{c.things=c.things.filter(o=>o.t!='t'||Math.hypot(o.x-f.x,o.z-f.z)>330)})}
+  for(const r of roads){if(r.lanes<2||r.pts.length<12||r.idx%3)continue;const k=Math.floor(r.pts.length/2),p=r.pts[k],dir=r.idx&2?1:-1;if(!p.city)continue;
+    const o=-dir*(r.lanes-0.5)*(r.hw-14)/r.lanes,w={t:'w',x:snap(p.x+p.rx*o),z:snap(p.z+p.rz*o),y:p.y+4,a:Math.round(Math.atan2(r.pts[k+1].x-p.x,r.pts[k+1].z-p.z)/(2*Math.PI)*256)&255},c=cellOf(w.x,w.z);
+    if(c){c.things.push(w);worksAt.push(w)}}
   drawMap();
 }
 // a junction's lights: each phase has 7 seconds of green, 2 of amber and a second with every light red
 const sigState=(q,g)=>{const u=(t+q.node*3.7+(g?10:0))%20;return u<7?2:u<9?1:0};
-function build(){buildRoads();buildLand();prepTraffic()}
+function build(){buildRoads();buildLand();prepTraffic();peds.length=0;game.need=game.left}
 // where is the nearest road, and how high is it there?
 function roadAt(x,z){const c=cellOf(x,z);if(!c)return null;let best=null;
   for(const s of c.segs){const ax=s.b.x-s.a.x,az=s.b.z-s.a.z,t=clamp(((x-s.a.x)*ax+(z-s.a.z)*az)/(ax*ax+az*az||1),0,1),d=Math.hypot(x-s.a.x-ax*t,z-s.a.z-az*t);
@@ -385,7 +402,7 @@ function packWorld(){
     at.push(lists.length);lists.push(c.segs.length);for(const s of c.segs)lists.push(s.r.idx,s.k);
     lists.push(nd.length);for(const q of nd)lists.push(q.pk);
     lists.push(th.length);for(const q of th){const x=(q.x-ORG)/4&255,z=(q.z-ORG)/4&255;
-      lists.push(q.t=='t'?1:q.t=='p'?2:q.t=='s'?5:4,x,z,q.t=='t'?Math.round(q.s*100):q.t=='l'?q.a:q.t=='s'?(Math.round(Math.atan2(q.dx,q.dz)/(2*Math.PI)*128)&127)|(q.g?128:0):0)}}
+      lists.push(q.t=='t'?1:q.t=='p'?2:q.t=='s'?5:q.t=='f'?6:q.t=='w'?7:4,x,z,q.t=='t'?Math.round(q.s*100):q.t=='l'||q.t=='f'||q.t=='w'?q.a:q.t=='s'?(Math.round(Math.atan2(q.dx,q.dz)/(2*Math.PI)*128)&127)|(q.g?128:0):0)}}
   mark('cells');cells.forEach((c,i)=>{u16(at[i]);u8(c.s1|c.s2<<2|c.z<<4)});
   mark('lists');for(const v of lists)u8(v);
   mark('names');for(const n of names){u8(n.length);for(const c of n)u8(c.charCodeAt(0)<128?c.charCodeAt(0):63)}
@@ -497,7 +514,7 @@ function tree(o,bd){
 function drawThing(o){
   const c=toCam(o.x,o.y,o.z);if(o.t=='c'){if(c[2]>-900&&c[2]<FAR+600)cornerBld(o,bandOf(Math.max(0,c[2])));return}
   if(c[2]<NEAR||c[2]>FAR)return;const bd=bandOf(c[2]);
-  if(o.t=='t')tree(o,bd);else if(o.t=='l')lamp(o,c,bd);else if(o.t=='s')signal(o,c,bd);
+  if(o.t=='t')tree(o,bd);else if(o.t=='l')lamp(o,c,bd);else if(o.t=='s')signal(o,c,bd);else if(o.t=='f')station(o,bd);else if(o.t=='w')works(o,bd);
   else if(o.t=='p'){if(bd<3){line(c,toCam(o.x,o.y+62,o.z),col(14,bd,0));const t2=toCam(o.x,o.y+66,o.z),q=proj(t2);
     const px=Math.round(q[0]),py=Math.round(q[1]);if(px>=0&&px<W&&py>=0&&py<H)buf[py*W+px]=col(10,0,0)}}
 }
@@ -531,10 +548,11 @@ function render(){
     for(const o of c.things){const z=toCam(o.x,o.y,o.z)[2];
       if(o.t=='c')items.push({k:Math.max(...o.Q.map(v=>toCam(v[0],o.y,v[1])[2])),f:3,o});else if(o.t!='j')items.push({k:z,f:3,o});else if(jst[o.pk]!==stamp){jst[o.pk]=stamp;items.push({k:z+o.r,f:2,o})}}}
   for(const c of cars){const v=toCam(c.x,c.y,c.z);if(v[2]>NEAR+90&&v[2]<FAR&&Math.abs(v[0])<v[2]+300)items.push({k:v[2],f:4,o:c})}
+  for(const p of peds){const v=toCam(p.x,p.y,p.z);if(v[2]>NEAR+20&&v[2]<4200&&Math.abs(v[0])<v[2]+100)items.push({k:v[2]-40,f:5,o:p})}
   items.sort((a,b)=>b.k-a.k);
   for(const it of items){
     if(it.f==0){poly([it.A,it.B,it.C],col(it.m,it.bd,it.c.s1));poly([it.A,it.C,it.D],col(it.m,it.bd,it.c.s2))}
-    else if(it.f==1)drawSeg(it.o);else if(it.f==2)drawJunction(it.o);else if(it.f==4)drawTraffic(it.o,it.k);else drawThing(it.o)}
+    else if(it.f==1)drawSeg(it.o);else if(it.f==2)drawJunction(it.o);else if(it.f==4)drawTraffic(it.o,it.k);else if(it.f==5)drawPed(it.o,it.k);else drawThing(it.o)}
   // compose: the palette, the sky gradient (the copper's work) and the far hills behind colour 0
   const off=Math.floor(((cam.yaw/(2*Math.PI))%1+1)%1*SW);
   for(let y=0;y<H;y++){const sr=skyRow[clamp(y-hz+139,0,139)];for(let x=0;x<W;x++){const i=y*W+x,v=buf[i];
@@ -598,13 +616,13 @@ function drawCar(){
 const K={};
 const me={x:0,y:0,z:0,h:0,vx:0,vz:0,vy:0,st:0,air:false,pitch:0,roll:0,bob:0,brake:false,slip:0,onRoad:true,gy:0,vf:0};
 let t=0,started=false,muted=false,note='',noteT=0;
-window.pursuitDebug={me,roadAt:(x,z)=>roadAt(x,z),get src(){return src},get roads(){return roads},get ed(){return ed},get cars(){return cars},get junctions(){return junctions},packWorld:()=>packWorld()};   // for the test scripts
+window.pursuitDebug={me,roadAt:(x,z)=>roadAt(x,z),get src(){return src},get roads(){return roads},get ed(){return ed},get cars(){return cars},game,get works(){return worksAt},warp(x,z,h){me.x=x;me.z=z;me.h=h;me.y=me.gy=groundY(x,z);me.vx=me.vz=me.vy=0;me.air=false},get peds(){return peds},get stations(){return stations},get junctions(){return junctions},packWorld:()=>packWorld()};   // for the test scripts
 function place(p,r,k){const n=r.pts.length;if(k>=n-1){k=n-2;p=r.pts[k]}const q=r.pts[k+1];me.h=Math.atan2(q.x-p.x,q.z-p.z);
   me.x=p.x-p.rx*r.hw*0.5;me.z=p.z-p.rz*r.hw*0.5;me.y=me.gy=groundY(me.x,me.z);me.vx=me.vz=me.vy=0;me.air=false;me.st=0;
   cam.yaw=me.h;cam.x=me.x-Math.sin(me.h)*CAMD;cam.z=me.z-Math.cos(me.h)*CAMD;cam.y=me.y+CAMH}
 function reset(){let best=null,bd=1e9;for(const r of roads)r.pts.forEach((p,k)=>{const d=Math.hypot(p.x-me.x,p.z-me.z);if(d<bd){bd=d;best=[p,r,k]}});if(best)place(...best);else{me.vx=me.vz=me.vy=0;me.y=me.gy=groundY(me.x,me.z)}}
 function updateMe(dt){
-  const L=K.left||K.o,R=K.right||K.p,U=K.up||K.q,D=K.down||K.a,HB=K.hand;
+  const L=K.left||K.o,R=K.right||K.p,U=(K.up||K.q)&&game.fuel>0,D=K.down||K.a,HB=K.hand;
   const fx=Math.sin(me.h),fz=Math.cos(me.h),rx=fz,rz=-fx;
   let vf=me.vx*fx+me.vz*fz,vr=me.vx*rx+me.vz*rz;
   const rd=roadAt(me.x,me.z);me.onRoad=!!rd&&rd.d<rd.hw+30||!!junctionAt(me.x,me.z);
@@ -630,9 +648,9 @@ function updateMe(dt){
   let nx=me.x+me.vx*dt,nz=me.z+me.vz*dt;
   // trees stop it; the edge of the world turns it back
   const c=cellOf(nx,nz);let hit=!c||Math.abs(nx)>23500||Math.abs(nz)>23500;
-  if(c)for(const o of c.things)if(o.t=='t'&&Math.hypot(o.x-nx,o.z-nz)<45)hit=true;
+  if(c)for(const o of c.things)if((o.t=='t'&&Math.hypot(o.x-nx,o.z-nz)<45)||(o.t=='w'&&Math.hypot(o.x-nx,o.z-nz)<70))hit=true;
   if(c)for(const Q of c.blds){let pos=0,neg=0;for(let k=0;k<4;k++){const a=Q[k],b=Q[(k+1)&3];(b[0]-a[0])*(nz-a[1])-(b[1]-a[1])*(nx-a[0])>0?pos++:neg++}if(!pos||!neg)hit=true}
-  if(hit){if(Math.hypot(me.vx,me.vz)>350)boom(0.6);me.vx*=-0.3;me.vz*=-0.3;nx=me.x;nz=me.z}
+  if(hit){crash(Math.hypot(me.vx,me.vz));if(Math.hypot(me.vx,me.vz)>350)boom(0.6);me.vx*=-0.3;me.vz*=-0.3;nx=me.x;nz=me.z}
   me.x=nx;me.z=nz;
   // up and down: it follows the ground until the ground falls away faster than it can fall
   const gy=groundY(me.x,me.z),gvel=(gy-me.gy)/dt;me.gy=gy;
@@ -662,7 +680,7 @@ function say(s){note=s;noteT=1.2}
 // ------------------------------------------------------------ traffic: cars that keep to a lane, on the left of the road
 // A car is on a road (road, direction, lane, distance along it) or crossing a junction on a curve from one road's mouth to another's.
 // Each one drives at the speed the road, the bend ahead, the car in front, the lights and the junction allow.
-const cars=[],NCARS=36,CARCOL=[4,5,6,7,8,14,2,11];
+const cars=[],NCARS=36,CARCOL=[4,5,6,7,8,14];
 let endJ=new Map();
 function prepTraffic(){
   cars.length=0;endJ=new Map();
@@ -688,25 +706,25 @@ function spawnCar(){
   c.v=300;c.hd=c.h;cars.push(c);
 }
 function updateTraffic(dt){tdt=dt;
-  for(let i=cars.length-1;i>=0;i--)if(Math.hypot(cars[i].x-me.x,cars[i].z-me.z)>9500){if(cars[i].mode=='j')cars[i].q.inside--;cars.splice(i,1)}
-  for(let n=0;n<4&&cars.length<NCARS;n++)spawnCar();
+  for(let i=cars.length-1;i>=0;i--)if(!cars[i].sus&&!cars[i].done&&Math.hypot(cars[i].x-me.x,cars[i].z-me.z)>9500){if(cars[i].mode=='j')cars[i].q.inside--;cars.splice(i,1)}
+  {const civ=cars.reduce((n,c)=>n+(c.sus||c.done?0:1),0);for(let n=0;n<4&&civ+n<NCARS;n++)spawnCar()}
   const pvx=me.vx,pvz=me.vz;
   for(const c of cars){
     const fx=Math.sin(c.h),fz=Math.cos(c.h);
     // what the driver wants: the road's speed, less for a bend
-    let want=(c.mode=='j'?c.jv:Math.min(c.vlim,(c.city?560:roads[c.ri].lanes>1?800:720)*c.keen));
+    let want=(c.mode=='j'?c.jv*(c.hot>0?1.5:1):Math.min(c.vlim*(c.hot>0?1.3:1),(c.city?560:roads[c.ri].lanes>1?800:720)*c.keen));
     // whatever is in front, in its path: another car or the player
     const see=220+c.v*1.4;let gap=1e9,lv=0;
     const look=(x,z,vx,vz,half)=>{const dx=x-c.x,dz=z-c.z,f=dx*fx+dz*fz;if(f<=20||f>see)return;if(Math.abs(dx*fz-dz*fx)>half)return;if(f<gap){gap=f;lv=Math.max(0,vx*fx+vz*fz)}};
     for(const o of cars)if(o!==c)look(o.x,o.z,Math.sin(o.h)*o.v,Math.cos(o.h)*o.v,62);
-    look(me.x,me.z,pvx,pvz,68);
+    look(me.x,me.z,pvx,pvz,68);for(const w of worksAt)look(w.x,w.z,0,0,74);for(const p of peds)if(p.x1!==undefined)look(p.x,p.z,0,0,58);
     // part way into another lane it may creep past what it was stuck behind
     if(gap<1e9&&c.mode=='r'&&Math.abs(c.shift||0)>25&&gap>115){const want2=Math.max(140,lv+(gap-270)*1.3);if(want2<want)want=want2;gap=1e9}
     if(gap<1e9){
       // held up on a road with more lanes: after a moment, move over if the next lane is clear alongside
       const r=roads[c.ri];
       if(c.mode=='r'&&r.lanes>1&&gap<330&&lv<want*0.7&&c.s>300&&c.s<r.len-500){c.held=(c.held||0)+dt;
-        if(c.held>1.2){const l0=Math.min(c.lane,r.lanes-1);for(const l of[l0-1,l0+1]){if(l<0||l>=r.lanes)continue;
+        if(c.held>(c.hot>0?0.25:1.2)){const l0=Math.min(c.lane,r.lanes-1);for(const l of[l0-1,l0+1]){if(l<0||l>=r.lanes)continue;
           if(cars.some(o=>o!==c&&o.mode=='r'&&o.ri==c.ri&&o.dir==c.dir&&Math.min(o.lane,r.lanes-1)==l&&Math.abs(o.s-c.s)<380))continue;
           const po=roadAt(me.x,me.z);if(po&&po.s.r===r&&Math.hypot(me.x-c.x,me.z-c.z)<520&&Math.abs(Math.abs(laneOff(r,c.dir,l))-po.d)<95)continue;
           c.lane=l;c.held=0;break}}}
@@ -722,6 +740,7 @@ function updateTraffic(dt){tdt=dt;
         let hold=false;
         if(!q.plain){const arm=q.arms&&q.arms.find(a=>a.ri==c.ri&&a.e==e);
           if(q.sig&&arm){const st=sigState(q,arm.g);hold=st==0||(st==1&&ds>140)}else if(q.inside>0)hold=true;
+          if(c.hot>0)hold=false;                    // a suspect on the run stops for nothing
           const n=c.nx;if(cars.some(o=>o!==c&&o.mode=='r'&&o.ri==n.ri&&o.dir==(n.e?-1:1)&&Math.min(o.lane,roads[n.ri].lanes-1)==Math.min(n.lane,roads[n.ri].lanes-1)&&(n.e?roads[n.ri].len-o.s:o.s)<260))hold=true;
           want=Math.min(want,hold?Math.sqrt(2*420*Math.max(0,ds-30)):Math.sqrt((q.sig?520:330)**2+2*380*ds))}
         if(ds<=1&&!hold||ds<=1&&q.plain){
@@ -746,8 +765,13 @@ function updateTraffic(dt){tdt=dt;
     {const mx=c.x-ox,mz=c.z-oz;if(c.hd===undefined)c.hd=c.h;if(mx*mx+mz*mz>0.04)c.hd+=clamp(angd(Math.atan2(mx,mz),c.hd)*Math.min(1,dt*5),-2.2*dt,2.2*dt)}
     // the player runs into it: both stop short
     const dx=me.x-c.x,dz=me.z-c.z,al=dx*Math.sin(c.hd)+dz*Math.cos(c.hd),la=dx*Math.cos(c.hd)-dz*Math.sin(c.hd);
-    if(Math.abs(al)<150&&Math.abs(la)<66&&!me.air){const sp=Math.hypot(me.vx,me.vz);if(sp>260)boom(Math.min(1,sp/900));
-      const l=Math.hypot(dx,dz)||1;me.x+=dx/l*14;me.z+=dz/l*14;if(sp>60){me.vx*=-0.25;me.vz*=-0.25}c.v=0;c.wait=1.2}
+    if(Math.abs(al)<150&&Math.abs(la)<66&&!me.air){const sp=Math.hypot(me.vx,me.vz),rel=Math.hypot(me.vx-Math.sin(c.h)*c.v,me.vz-Math.cos(c.h)*c.v);if(sp>260)boom(Math.min(1,sp/900));
+      const l=Math.hypot(dx,dz)||1;me.x+=dx/l*14;me.z+=dz/l*14;
+      if(!(c.cd>0)){c.cd=0.7;crash(rel*0.8);
+        if(c.sus){if(rel>140){c.hits++;c.v*=0.4;if(c.hits>=3)caught(c);else{game.score+=100;flash('HIT '+c.hits+' OF 3','#f08a4b')}}}
+        else if(!c.done&&rel>120)fine(100,'HIT A CAR')}
+      if(sp>60){me.vx*=-0.25;me.vz*=-0.25}if(!c.sus){c.v=0;if(c.wait<1.2)c.wait=1.2}}
+    if(c.cd>0)c.cd-=dt;
   }
 }
 // a car in the scene: three boxes with upright sides, the faces towards the camera only
@@ -760,9 +784,81 @@ function carBox(c,y0,y1,hl,hw,off,ms,mt,bd){
 }
 function drawTraffic(c,z){
   const bd=bandOf(z);carBox(c,0,12,70,34,0,12,-1,bd);carBox(c,9,34,82,35,0,c.m,c.m,bd);if(bd<4)carBox(c,34,56,36,30,-10,12,c.m,bd);
+  if(c.sus&&bd<4){const v=toCam(c.x,c.y+95,c.z);if(v[2]>NEAR){const p=proj(v),x=Math.round(p[0]),y=Math.round(p[1]),k=col(10,0,1);if(Math.floor(t*4)&1)for(let j=0;j<3;j++)for(let i=-j;i<=j;i++)put(x+i,y-3+j,k)}}   // a marker over a suspect
   if(bd>2)return;const fx=Math.sin(c.hd),fz=Math.cos(c.hd),back=(cam.x-c.x)*fx+(cam.z-c.z)*fz<0,e=back?-83:83,lc=back?col(10,0,0):col(13,0,0);
   for(const sd of[-1,1]){const v=toCam(c.x+fx*e+fz*27*sd,c.y+27,c.z+fz*e-fx*27*sd);if(v[2]<NEAR)continue;const p=proj(v),x=Math.round(p[0]),y=Math.round(p[1]);put(x,y,lc);if(!bd){put(x+1,y,lc);put(x,y+1,lc);put(x+1,y+1,lc)}}
 }
+
+// ------------------------------------------------------------ the game: suspects to stop, a score, fuel, damage and a few cars to lose
+function flash(s,c){game.msg=s;game.msgT=2.4;game.msgC=c||'#ffd27a'}
+function newGame(){Object.assign(game,{score:0,lives:3,fuel:1,dmg:0,wave:0,left:0,need:0,over:false,dry:0,next:0.1});for(let i=cars.length-1;i>=0;i--)if(cars[i].sus||cars[i].done)cars.splice(i,1)}
+function startWave(){game.wave++;game.need=game.left=Math.min(6,2+game.wave);flash('WAVE '+game.wave+': '+game.left+' SUSPECTS','#f08a4b')}
+function loseCar(why){game.lives--;game.dmg=0;game.fuel=Math.max(game.fuel,0.6);game.dry=0;
+  if(game.lives<=0){game.over=true;game.overT=1.5;for(const k in K)K[k]=false}else{flash(why+': '+game.lives+' LEFT','#ff4050');me.vx=me.vz=0;reset()}}
+function crash(sp){if(sp<220||game.over)return;game.dmg=Math.min(1,game.dmg+(sp-160)/5200);if(game.dmg>=1)loseCar('CAR WRECKED')}
+function fine(n,why){if(game.over)return;game.score=Math.max(0,game.score-n);flash(why+' -'+n,'#ff4050')}
+function spawnSuspect(){
+  const r=roads[Math.floor(Math.random()*roads.length)];if(!r||r.len<900)return;
+  const c={ri:r.idx,dir:Math.random()<0.5?1:-1,lane:Math.floor(Math.random()*r.lanes),s:200+Math.random()*(r.len-400),k:0,v:300,mode:'r',m:11,keen:1,nx:null,wait:0,sus:true,hits:0,box:0,hot:0};
+  carOnRoad(c);if(Math.hypot(c.x-me.x,c.z-me.z)<4500)return;c.hd=c.h;cars.push(c);game.need--;
+}
+function caught(c){c.sus=false;c.done=6;c.wait=1e9;c.m=12;game.left--;game.score+=1000;flash('SUSPECT STOPPED +1000','#8fd69a');if(game.left<=0)game.next=4}
+function updateGame(dt){
+  if(game.msgT>0)game.msgT-=dt;
+  if(game.over){game.overT-=dt;return}
+  if(game.next>0){game.next-=dt;if(game.next<=0)startWave()}
+  for(let n=0;n<3&&game.need>0;n++)spawnSuspect();
+  // fuel: it goes with the throttle; a petrol station fills the tank of a car that stops there
+  const sp=Math.hypot(me.vx,me.vz),thr=(K.up||K.q)&&!me.air;
+  game.fuel=Math.max(0,game.fuel-dt*(thr?1/210:1/2400));
+  for(const f of stations)if(Math.hypot(f.x-me.x,f.z-me.z)<330&&sp<60&&game.fuel<1){game.fuel=Math.min(1,game.fuel+dt*0.28);if(game.msgT<0.3)flash('REFUELLING','#8fd69a')}
+  if(game.fuel<=0&&sp<30){game.dry+=dt;if(game.dry>2.5){game.fuel=1;loseCar('OUT OF FUEL')}}else game.dry=0;
+  for(const c of cars){
+    if(c.done){c.done-=dt;continue}
+    if(!c.sus)continue;
+    const d=Math.hypot(c.x-me.x,c.z-me.z);
+    if(d<1400)c.hot=8;else if(c.hot>0)c.hot-=dt;       // it has seen the player: it runs
+    c.keen=c.hot>0?Math.min(1.75,1.4+game.wave*0.05):1;
+    if(c.v<50&&d<300&&sp<120){c.box+=dt;if(c.box>2)caught(c)}else c.box=0;   // boxed in and held
+  }
+  for(let i=cars.length-1;i>=0;i--)if(cars[i].done!==undefined&&cars[i].done<=0){if(cars[i].mode=='j')cars[i].q.inside--;cars.splice(i,1)}
+}
+// people on the city's pavements. Each walks along one side of a road; at a signalled junction some cross the road's mouth.
+function pedPlace(p){const r=roads[p.ri];
+  if(p.x1!==undefined){p.x=p.x0+(p.x1-p.x0)*p.u;p.z=p.z0+(p.z1-p.z0)*p.u;return}
+  const q=roadPos(r,p.s,p),o=p.sg*(r.hw+PAVE*0.55);p.x=q.x+q.rx*o;p.z=q.z+q.rz*o;p.y=q.y+2;p.city=q.city}
+function spawnPed(){
+  const r=roads[Math.floor(Math.random()*roads.length)];if(!r||r.len<500)return;
+  const p={ri:r.idx,sg:Math.random()<0.5?1:-1,s:60+Math.random()*(r.len-120),dir:Math.random()<0.5?1:-1,v:55+Math.random()*30,m:4+Math.floor(Math.random()*5),k:0,wait:0};
+  pedPlace(p);if(!p.city)return;const d=Math.hypot(p.x-me.x,p.z-me.z);if(d<900||d>5200)return;peds.push(p);
+}
+function updatePeds(dt){
+  for(let i=peds.length-1;i>=0;i--)if(Math.hypot(peds[i].x-me.x,peds[i].z-me.z)>6500)peds.splice(i,1);
+  for(let n=0;n<3&&peds.length<NPEDS;n++)spawnPed();
+  const sp=Math.hypot(me.vx,me.vz);
+  for(let i=peds.length-1;i>=0;i--){const p=peds[i],r=roads[p.ri];
+    if(p.x1!==undefined){p.u+=115*dt/p.len;if(p.u>=1){p.u=1;pedPlace(p);p.x1=undefined;p.sg=-p.sg}else pedPlace(p)}
+    else if(p.wait){                                  // at the kerb, waiting for the cars' light to go red
+      if(sigState(p.q,p.arm.g)==0){const a=p.arm,as=p.sg*(a.e?-1:1),L=a.hw+PAVE*0.55,bx=a.mx-a.dx*72,bz=a.mz-a.dz*72;
+        Object.assign(p,{wait:0,x0:bx+a.rx*L*as,z0:bz+a.rz*L*as,x1:bx-a.rx*L*as,z1:bz-a.rz*L*as,u:0,len:2*L,y:p.q.y+4})}}
+    else{p.s+=p.v*p.dir*dt;
+      if(p.s<40||p.s>r.len-40){const e=p.s>r.len/2?1:0,q=endJ.get(p.ri*2+e),arm=q&&q.sig&&q.arms.find(a=>a.ri==p.ri&&a.e==e);
+        p.s=clamp(p.s,40,r.len-40);p.dir=e?-1:1;if(arm&&Math.random()<0.6){p.wait=1;p.q=q;p.arm=arm}}
+      pedPlace(p);if(!p.city&&!p.wait){peds.splice(i,1);continue}}
+    if(Math.hypot(p.x-me.x,p.z-me.z)<48&&sp>90&&!me.air&&!game.over){peds.splice(i,1);fine(500,'PEDESTRIAN HIT')}
+  }
+}
+function drawPed(p,z){if(z>4200)return;const bd=bandOf(z),a=proj(toCam(p.x,p.y,p.z)),b=proj(toCam(p.x,p.y+78,p.z)),x=Math.round(a[0]),y1=Math.round(a[1]),y0=Math.round(b[1]),h=y1-y0;if(h<2)return;
+  const w=Math.max(0,Math.round(h/9)),hd=Math.max(1,Math.round(h*0.2)),lg=y1-Math.round(h*0.42),cb=col(p.m,bd,2),cl=col(12,bd,0),ch=col(13,Math.min(4,bd+1),0);
+  for(let y=y0;y<=y1;y++){const c=y<y0+hd?ch:y<lg?cb:cl,ww=y<y0+hd?Math.max(0,w-1):w;for(let i=-ww;i<=ww;i++)if(y<lg||i||(w<2))put(x+i,y,c);else if(w>=2&&i)put(x+i,y,c)}
+}
+// a petrol station: a canopy by the road, and its sign
+function station(o,bd){const b={x:o.x,z:o.z,y:o.y,hd:o.a/256*2*Math.PI};
+  for(const[i,j]of[[-1,-1],[1,-1],[1,1],[-1,1]]){const fx=Math.sin(b.hd),fz=Math.cos(b.hd),x=o.x+fx*120*i+fz*70*j,z=o.z+fz*120*i-fx*70*j;line(toCam(x,o.y,z),toCam(x,o.y+150,z),col(14,bd,1))}
+  carBox(b,150,176,140,90,0,14,14,bd);carBox(b,0,70,26,16,0,14,12,bd);
+  const fx=Math.sin(b.hd),fz=Math.cos(b.hd),sx=o.x+fx*190,sz=o.z+fz*190;line(toCam(sx,o.y,sz),toCam(sx,o.y+230,sz),col(12,bd,0));carBox({x:sx,z:sz,y:o.y,hd:b.hd},230,290,8,40,0,2,2,bd)}
+// roadworks: a barrier across one lane
+function works(o,bd){carBox({x:o.x,z:o.z,y:o.y,hd:o.a/256*2*Math.PI},0,16,10,60,0,12,-1,bd);carBox({x:o.x,z:o.z,y:o.y,hd:o.a/256*2*Math.PI},16,46,8,62,0,14,10,bd)}
 
 // ------------------------------------------------------------ the panel below the view
 const MS=48000/136,mapCv=document.createElement('canvas');mapCv.width=mapCv.height=136;
@@ -778,17 +874,27 @@ function hud(){
   const rev=me.vf<0?v/520:clamp((v-GEARS[g-1])/(GEARS[g]-GEARS[g-1]),0,1)*0.75+0.25;me.rev=rev;
   txt(me.vf<-5?'REVERSE':'GEAR '+g,16,Y+84,'#f08a4b');
   ctx.fillStyle='#2a2040';ctx.fillRect(16,Y+112,220,14);ctx.fillStyle=rev>0.9?'#e0223a':'#f08a4b';ctx.fillRect(16,Y+112,Math.round(220*rev),14);
-  const st=me.air?['IN THE AIR','#ffd27a']:me.slip>220?['SLIDING','#ff4050']:me.onRoad?['ON THE ROAD','#8fd69a']:['ON THE GRASS','#d8b05a'];
-  txt(st[0],280,Y+22,st[1]);
-  txt('GRIP',280,Y+60,'#a99cc0');ctx.fillStyle='#2a2040';ctx.fillRect(360,Y+60,180,14);
-  ctx.fillStyle=me.slip>220?'#e0223a':'#8fd69a';ctx.fillRect(360,Y+60,Math.round(180*clamp(me.slip/600,0.02,1)),14);
-  txt('HEIGHT '+String(Math.round(me.y*0.0225)).padStart(3,' ')+' M',280,Y+98,'#a99cc0');
+  txt('CARS '+game.lives,150,Y+84,'#a99cc0');
+  const st=game.msgT>0?[game.msg,game.msgC]:game.fuel<=0?['OUT OF FUEL','#ff4050']:me.air?['IN THE AIR','#ffd27a']:me.slip>220?['SLIDING','#ff4050']:me.onRoad?['ON THE ROAD','#8fd69a']:['OFF THE ROAD','#d8b05a'];
+  txt(st[0],262,Y+14,st[1],st[0].length>18?12:16);
+  const bar=(lab,y,v,c)=>{txt(lab,262,y,'#a99cc0',12);ctx.fillStyle='#2a2040';ctx.fillRect(330,y-1,226,12);ctx.fillStyle=c;ctx.fillRect(330,y-1,Math.round(226*clamp(v,0,1)),12)};
+  bar('FUEL',Y+42,game.fuel,game.fuel<0.2?(Math.floor(t*3)&1?'#e0223a':'#7a1525'):'#8fd69a');bar('DMG',Y+62,game.dmg,game.dmg>0.7?'#e0223a':'#f08a4b');
+  // the nearest suspect: how far, and which way from straight ahead
+  {let best=null,bd=1e9;for(const c of cars)if(c.sus){const d=Math.hypot(c.x-me.x,c.z-me.z);if(d<bd){bd=d;best=c}}
+    if(best){txt('SUSPECT '+String(Math.round(bd*0.0225)).padStart(4,' ')+'M',262,Y+86,'#f08a4b',12);const a=Math.atan2(best.x-me.x,best.z-me.z)-me.h,cx=540,cy=Y+92;
+      ctx.fillStyle='#f08a4b';ctx.beginPath();ctx.moveTo(cx+Math.sin(a)*11,cy-Math.cos(a)*11);ctx.lineTo(cx+Math.sin(a+2.5)*9,cy-Math.cos(a+2.5)*9);ctx.lineTo(cx+Math.sin(a-2.5)*9,cy-Math.cos(a-2.5)*9);ctx.fill()}
+    else txt(game.next>0?'ALL STOPPED':'NO SUSPECT',262,Y+86,'#a99cc0',12)}
+  txt('SCORE '+String(game.score).padStart(6,'0'),262,Y+112,'#fff');txt('W'+game.wave,500,Y+114,'#a99cc0',12);
   const mx=576,my=Y+6;ctx.drawImage(mapCv,mx,my);ctx.strokeStyle='#e0223a';ctx.lineWidth=2;ctx.strokeRect(mx-1,my-1,138,138);
-  ctx.fillStyle='#c8c4d8';for(const c of cars)ctx.fillRect(mx+(c.x+24000)/MS-1,my+136-(c.z+24000)/MS-1,2,2);
+  ctx.fillStyle='#ffd27a';for(const f of stations)ctx.fillRect(mx+(f.x+24000)/MS-2,my+136-(f.z+24000)/MS-2,4,4);
+  if(Math.floor(t*3)&1){ctx.fillStyle='#ff7a20';for(const c of cars)if(c.sus)ctx.fillRect(mx+(c.x+24000)/MS-2,my+136-(c.z+24000)/MS-2,5,5)}
+  ctx.fillStyle='#8a86a0';for(const c of cars)if(!c.sus)ctx.fillRect(mx+(c.x+24000)/MS-1,my+136-(c.z+24000)/MS-1,2,2);
   const px=mx+(me.x+24000)/MS,py=my+136-(me.z+24000)/MS;ctx.fillStyle='#fff';ctx.beginPath();
   ctx.moveTo(px+Math.sin(me.h)*6,py-Math.cos(me.h)*6);ctx.lineTo(px+Math.sin(me.h+2.5)*5,py-Math.cos(me.h+2.5)*5);ctx.lineTo(px+Math.sin(me.h-2.5)*5,py-Math.cos(me.h-2.5)*5);ctx.fill();
   if(!started){ctx.fillStyle='#0b0718c8';ctx.fillRect(120,150,480,120);ctx.strokeStyle='#e0223a';ctx.strokeRect(121,151,478,118);ctx.textAlign='center';
-    txt('RED PURSUIT',360,172,'#ff4050',24);txt('STAGE 3: TRAFFIC',360,212,'#fff');txt('PRESS A KEY OR TAP',360,240,'#f08a4b');ctx.textAlign='left'}
+    txt('RED PURSUIT',360,172,'#ff4050',24);txt('STAGE 4: THE CHASE',360,212,'#fff');txt('PRESS A KEY OR TAP',360,240,'#f08a4b');ctx.textAlign='left'}
+  else if(game.over){ctx.fillStyle='#0b0718d8';ctx.fillRect(120,140,480,150);ctx.strokeStyle='#e0223a';ctx.strokeRect(121,141,478,148);ctx.textAlign='center';
+    txt('GAME OVER',360,162,'#ff4050',24);txt('SCORE '+game.score+'  WAVE '+game.wave,360,210,'#fff');txt('PRESS A KEY',360,250,'#f08a4b');ctx.textAlign='left'}
   else if(noteT>0){ctx.textAlign='center';txt(note,362,62,'#000');txt(note,360,60,'#ffd27a');ctx.textAlign='left'}
 }
 
@@ -818,6 +924,7 @@ addEventListener('keydown',e=>{
     else if(e.code=='KeyJ')startJoin();else if(e.code=='KeyE')setEdit(false);
     return}
   if(e.metaKey||e.ctrlKey)return;go();
+  if(game.over){if(game.overT<=0){newGame();reset()}return}
   if(e.code=='KeyE')setEdit(true);
   if(MAP[e.code]){K[MAP[e.code]]=true;e.preventDefault()}
   if(e.code=='KeyM')muted=!muted;if(e.code=='KeyR')reset()});
@@ -978,7 +1085,7 @@ $('bNew').onclick=()=>{snapshot();src=defaultWorld();ed.sel=null;changed(true);i
 try{src=checkWorld(JSON.parse(localStorage.getItem('rp-map2')))}catch(e){src=defaultWorld()}
 build();try{ed.size=packWorld().bytes.length}catch(e){}
 {const r=roads.find(q=>q.lanes==3)||roads.find(q=>q.four)||roads[0];if(r)place(r.pts[0],r,0)}
-syncTools();
+newGame();syncTools();
 let last=performance.now(),acc=0;
 function frame(now){
   requestAnimationFrame(frame);
@@ -987,7 +1094,7 @@ function frame(now){
   if(ed.on){drawEditor();sound();return}
   t+=dt;if(noteT>0)noteT-=dt;
   for(let k=0;k<2;k++)updateMe(dt/2);
-  updateTraffic(dt);
+  updateTraffic(dt);updatePeds(dt);updateGame(dt);
   updateCam(dt);render();drawCar();hud();sound();
 }
 document.fonts.load('16px "Press Start 2P"').finally(()=>requestAnimationFrame(frame));

@@ -232,6 +232,24 @@ Traffic is not stored. Cars are made near the player, out of sight, and removed 
 
 Not done: giving way to oncoming cars when turning across them, so two cars can pass through each other in the middle of a junction.
 
+## 4.12 What the game adds to the map
+
+The game (stage 4) puts three more kinds of thing on the map. All are worked out when the map is built, so the Z80 only reads them.
+
+| Thing | Type | Where the builder puts it | Angle byte |
+|---|---|---|---|
+| Petrol station | 6 | Beside a country road, clear of junctions and other roads. Up to five, at least 5,000 units apart. Trees within 330 units are removed. | Heading of the road |
+| Roadworks barrier | 7 | In the outside lane, half-way along every third city road with four or six lanes. | Heading of the road |
+
+Pedestrians, suspects and ordinary cars are not stored. The game makes them near the player while it runs.
+
+| Rule | Value |
+|---|---|
+| Pedestrians alive at once | 36, on city pavements within 6,500 units |
+| Where a pedestrian crosses | Across a road's mouth at a signalled junction, 72 units back from the mouth, while that road's light is red |
+| Refuelling | Within 330 units of a station and slower than 60 units/s |
+| Default city | A loose 5 × 5 grid of junctions 2,300 units apart inside the inner ring; the middle row and column have four lanes |
+
 ## 5. Limits
 
 | Limit | Value |
