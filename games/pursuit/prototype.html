@@ -709,10 +709,12 @@ function updateMe(dt){
   me.roll+=((me.air?0:-rl)+clamp(lat/900,-1.4,1.4)*0.055-me.roll)*Math.min(1,dt*9);
   me.bob+=(0-me.bob)*Math.min(1,dt*9);if(!me.onRoad&&!me.air&&Math.abs(vf)>200)me.bob+=(Math.random()-.5)*1.6;
 }
+const CAMLAG=2.4,CAMMAX=0.45;
 function updateCam(dt){
   // behind the car, turning with where it is going more than with where it points, so a slide shows
   const sp=Math.hypot(me.vx,me.vz),want=sp>250&&me.vf>0?me.h+0.6*angd(Math.atan2(me.vx,me.vz),me.h):me.h;
-  cam.yaw+=angd(want,cam.yaw)*Math.min(1,dt*4.5);
+  cam.yaw+=angd(want,cam.yaw)*Math.min(1,dt*CAMLAG);                       // the camera swings round after the car, so the car is seen turning
+  {const o=angd(cam.yaw,me.h);if(Math.abs(o)>CAMMAX)cam.yaw=me.h+Math.sign(o)*CAMMAX}   // but never so far behind that the road ahead is lost
   const d=CAMD,tx=me.x-Math.sin(cam.yaw)*d,tz=me.z-Math.cos(cam.yaw)*d;
   cam.x=tx;cam.z=tz;
   const ty=Math.max(me.y+CAMH,groundY(tx,tz)+70);cam.y+=(ty-cam.y)*Math.min(1,dt*6);
