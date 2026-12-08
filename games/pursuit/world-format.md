@@ -251,6 +251,30 @@ Pedestrians, suspects and ordinary cars are not stored. The game makes them near
 | Refuelling | Within 330 units of a station and slower than 60 units/s |
 | Default city | A loose 5 × 5 grid of junctions 2,300 units apart inside the inner ring; the middle row and column have four lanes |
 
+## 4.13 Keeping a frame cheap
+
+The prototype counts what a frame asks for (B key). These rules cut the city junction view from about 13,800 vertices to 3,400.
+
+| Rule | What it saves |
+|---|---|
+| A road point is turned into camera space once for each offset across the road. The pieces on both sides share it. | About half of every road piece's vertices |
+| All road surfaces are at the road's height + 4. Draw order alone puts paint over tarmac. | One vertex serves the tarmac edge and the verge edge |
+| A wall's top is its foot with another height. | No second turn for wall tops |
+| Window rows are worked out on the screen between a wall's two upright edges. | All window vertices |
+| Road paint is strips nearer than 1,500 units and one-pixel lines beyond; lane dashes stop at 3,400. | Two vertices a mark, not four |
+| A crossing or stop line turns its four corners; stripes are cut between them. | 16 vertices an arm, not 4 a stripe |
+| Land grid points are turned once and shared by the four cells round them. A cell's first view test uses its even step across the grid. | Three in four land vertices |
+| Road pieces, junctions and things outside the view's cone are not listed. | Their vertices and triangles |
+| City road pieces, junctions and corner buildings are not drawn beyond 6,600 units. | The far end of long streets; the skyline layer shows there |
+
+Measured in the prototype, car standing still. The frame rate is an estimate (244 T-states a vertex, 200 a triangle assumed, 400,000 a frame).
+
+| Place | Vertices | Triangles | Pixels | Estimate |
+|---|---|---|---|---|
+| City junction | 3,395 | 2,416 | 242,737 | 12.5 fps |
+| City six-lane road | 1,881 | 1,338 | 165,589 | 25 fps |
+| Country | 1,219 | 731 | 87,652 | 25 fps |
+
 ## 5. Limits
 
 | Limit | Value |
